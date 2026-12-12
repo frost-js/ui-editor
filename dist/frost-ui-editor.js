@@ -43,6 +43,40 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		return Boolean(parent && node) && (_fr0st_query.default.isSame(parent, node) || _fr0st_query.default.hasDescendent(parent, node));
 	}
 	/**
+	* Resolves the default editor shortcuts.
+	* @param {KeyboardEvent} event The key press.
+	* @returns {string|null} The action to invoke, if any.
+	*/
+	function getShortcutAction(event) {
+		if (!event.ctrlKey && !event.metaKey || event.altKey) return null;
+		switch (event.key.toLowerCase()) {
+			case "b": return "bold";
+			case "i": return "italic";
+			case "u": return "underline";
+			case "y": return "redo";
+			case "z": return event.shiftKey ? "redo" : "undo";
+			default: return null;
+		}
+	}
+	/**
+	* Extracts the video ID from a supported YouTube URL.
+	* @param {string} url The video URL.
+	* @returns {string|null} The video ID, or null for an invalid URL.
+	*/
+	function getVideoId(url) {
+		let parsed;
+		try {
+			parsed = new URL(url);
+		} catch {
+			return null;
+		}
+		if (parsed.protocol !== "https:") return null;
+		let id;
+		if (parsed.hostname === "youtu.be") id = parsed.pathname.slice(1);
+		else if (["youtube.com", "www.youtube.com"].includes(parsed.hostname) && parsed.pathname === "/watch") id = parsed.searchParams.get("v");
+		return id && /^[\w-]+$/.test(id) ? id : null;
+	}
+	/**
 	* Checks a table's own cells for column or row spans, including rowSpan="0".
 	* @param {HTMLTableElement} table The table to check.
 	* @returns {boolean} Whether the table contains merged cells.
@@ -165,6 +199,103 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		video: "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" aria-hidden=\"true\" focusable=\"false\" width=\"1em\" height=\"1em\" preserveAspectRatio=\"xMidYMid meet\" viewBox=\"0 0 24 24\"><path d=\"M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z\" fill=\"currentColor\"/></svg>"
 	};
 
+// src/js/selection.js
+	var window$3 = _fr0st_query.default.getWindow();
+	/**
+	* @typedef {object} EditorSelectionMarkers
+	* @property {Text} [start] The start marker.
+	* @property {Text} [end] The end marker.
+	* @property {boolean} [backward=false] Whether the selection runs toward the start.
+	*/
+	/**
+	* Gets the current range, optionally restricted to an editing boundary.
+	* @param {HTMLElement|null} [container=null] The optional editing boundary.
+	* @returns {Range|null} The owned range, or null when the selection is elsewhere.
+	*/
+	function getRange(container = null) {
+		const selection = window$3.getSelection();
+		if (!selection.rangeCount) return null;
+		const range = selection.getRangeAt(0);
+		return !container || containsNode(container, range.startContainer) && containsNode(container, range.endContainer) ? range : null;
+	}
+	/**
+	* Normalizes text nodes while preserving the live range and its direction.
+	* @param {HTMLElement} container The content boundary.
+	*/
+	function normalizeText(container) {
+		const range = getRange(container)?.cloneRange();
+		const selection = window$3.getSelection();
+		const backward = range && !range.collapsed && selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
+		_fr0st_query.default.normalize(container);
+		selectRange(range, backward);
+	}
+	/**
+	* Restores a range from markers and removes the markers without losing direction.
+	* @param {EditorSelectionMarkers} [markers={}] The selection markers.
+	*/
+	function restoreSelection({ start, end, backward = false } = {}) {
+		if (!start?.isConnected || !end?.isConnected) {
+			_fr0st_query.default.remove(start);
+			_fr0st_query.default.remove(end);
+			return;
+		}
+		const range = _fr0st_query.default.createRange();
+		range.setStartAfter(start);
+		range.setEndBefore(end);
+		_fr0st_query.default.remove(start);
+		_fr0st_query.default.remove(end);
+		selectRange(range, backward);
+	}
+	/**
+	* Saves a range as empty text markers inside an optional editing boundary.
+	* @param {HTMLElement|null} [container=null] The optional editing boundary.
+	* @returns {EditorSelectionMarkers} The markers and selection direction.
+	*/
+	function saveSelection(container = null) {
+		const range = getRange(container);
+		if (!range) return {};
+		const selection = window$3.getSelection();
+		const backward = !range.collapsed && selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
+		const start = _fr0st_query.default.createText("");
+		const end = _fr0st_query.default.createText("");
+		const startRange = range.cloneRange();
+		const endRange = range.cloneRange();
+		startRange.collapse(true);
+		endRange.collapse(false);
+		endRange.insertNode(end);
+		startRange.insertNode(start);
+		return {
+			start,
+			end,
+			backward
+		};
+	}
+	/**
+	* Selects a node.
+	* @param {Node} node The node to select.
+	* @returns {Range} The selected range.
+	*/
+	function selectNode(node) {
+		const range = _fr0st_query.default.createRange();
+		range.selectNode(node);
+		selectRange(range);
+		return range;
+	}
+	/**
+	* Restores a connected range.
+	* @param {Range|null} range The range to select.
+	* @param {boolean} [backward=false] Whether to restore a backward selection.
+	*/
+	function selectRange(range, backward = false) {
+		if (!range || !range.startContainer.isConnected || !range.endContainer.isConnected) return;
+		const selection = window$3.getSelection();
+		if (backward) selection.setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset);
+		else {
+			selection.removeAllRanges();
+			selection.addRange(range);
+		}
+	}
+
 // src/js/normalize.js
 /** @import { EditorSelectionMarkers } from './selection.js'; */
 	var transparent = "rgba(0, 0, 0, 0)";
@@ -275,6 +406,23 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		}
 	}
 	/**
+	* Normalizes editor markup while preserving the selection.
+	* @param {HTMLElement} container The editable content.
+	*/
+	function normalizeContent(container) {
+		normalizeText(container);
+		const markers = saveSelection(container);
+		try {
+			normalizeStyles(container);
+			normalizeSpans(container);
+			normalizePhrasing(container);
+			joinAdjacentNodes(container, markers);
+		} finally {
+			restoreSelection(markers);
+			normalizeText(container);
+		}
+	}
+	/**
 	* Normalizes phrasing containers.
 	* @param {HTMLElement} container The container.
 	*/
@@ -368,7 +516,23 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 	}
 
 // src/js/indentation.js
-	var window$3 = _fr0st_query.default.getWindow();
+	var window$2 = _fr0st_query.default.getWindow();
+	/**
+	* Applies indentation to adjacent groups of selected blocks.
+	* @param {HTMLElement} root The editing boundary.
+	* @param {Node[]} blocks The selected blocks or inline nodes.
+	* @param {boolean} outdent Whether to decrease the indentation.
+	*/
+	function applyIndentation(root, blocks, outdent) {
+		const selected = [...new Set(blocks.map((block) => wrapInlineBlock(block, root)))];
+		let index = 0;
+		while (index < selected.length) {
+			const group = [selected[index++]];
+			while (index < selected.length && group.at(-1).nextElementSibling === selected[index]) group.push(selected[index++]);
+			if (outdent) outdentBlocks(group, root);
+			else indentBlocks(group);
+		}
+	}
 	/**
 	* Gets an explicitly styled indentation in em units.
 	* @param {HTMLElement} node The indented element.
@@ -421,7 +585,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		visit(root);
 		if (includeInline) {
 			blocks.push(..._fr0st_query.default.contents(root).filter((node) => isPhrasingContent(node) && intersects(range, node)));
-			blocks.sort((a, b) => a.compareDocumentPosition(b) & window$3.Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+			blocks.sort((a, b) => a.compareDocumentPosition(b) & window$2.Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
 		}
 		return blocks;
 	}
@@ -461,6 +625,39 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		_fr0st_query.default.append(wrapper, blocks);
 	}
 	/**
+	* Indents or outdents a selection in the HTML source.
+	* @param {string} value The source text.
+	* @param {number} start The selection start.
+	* @param {number} end The selection end.
+	* @param {boolean} outdent Whether to remove leading tabs.
+	* @returns {{value: string, start: number, end: number}} The updated text and selection.
+	*/
+	function indentSource(value, start, end, outdent) {
+		if (!outdent && !value.slice(start, end).includes("\n")) return {
+			value: value.slice(0, start) + "	" + value.slice(end),
+			start: start + 1,
+			end: start + 1
+		};
+		const lines = value.split("\n");
+		let offset = 0;
+		let newStart = start;
+		let newEnd = end;
+		for (const [index, line] of lines.entries()) {
+			if (offset > end || offset === end && start !== end) break;
+			if (offset + line.length >= start && (!outdent || line.startsWith("	"))) {
+				lines[index] = outdent ? line.slice(1) : "	" + line;
+				if (offset < start) newStart += outdent ? -1 : 1;
+				if (offset < end) newEnd += outdent ? -1 : 1;
+			}
+			offset += line.length + 1;
+		}
+		return {
+			value: lines.join("\n"),
+			start: newStart,
+			end: newEnd
+		};
+	}
+	/**
 	* Tests whether a range includes content inside a block rather than just its boundary.
 	* @param {Range} range The selected range.
 	* @param {HTMLElement} block The block to test.
@@ -477,10 +674,10 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		const blockEnd = blockStart.cloneRange();
 		blockStart.collapse(true);
 		blockEnd.collapse(false);
-		if (start.compareBoundaryPoints(window$3.Range.START_TO_START, blockEnd) >= 0 || end.compareBoundaryPoints(window$3.Range.START_TO_START, blockStart) <= 0) return false;
+		if (start.compareBoundaryPoints(window$2.Range.START_TO_START, blockEnd) >= 0 || end.compareBoundaryPoints(window$2.Range.START_TO_START, blockStart) <= 0) return false;
 		const overlap = range.cloneRange();
-		if (start.compareBoundaryPoints(window$3.Range.START_TO_START, blockStart) < 0) overlap.setStart(block, 0);
-		if (end.compareBoundaryPoints(window$3.Range.START_TO_START, blockEnd) > 0) overlap.setEnd(block, block.childNodes.length);
+		if (start.compareBoundaryPoints(window$2.Range.START_TO_START, blockStart) < 0) overlap.setStart(block, 0);
+		if (end.compareBoundaryPoints(window$2.Range.START_TO_START, blockEnd) > 0) overlap.setEnd(block, block.childNodes.length);
 		return Boolean(overlap.toString() || _fr0st_query.default.find("br, img, hr, iframe, video, audio, svg, input", block).some((node) => overlap.intersectsNode(node)) || !block.childNodes.length);
 	}
 	/**
@@ -598,6 +795,25 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		_fr0st_query.default.removeStyle(node, "margin-inline-start");
 		_fr0st_query.default.removeStyle(node, "margin-left");
 		if (indent > 0) _fr0st_query.default.setStyle(node, "marginInlineStart", `${Number(indent.toFixed(6))}em`);
+	}
+	/**
+	* Wraps a run of inline content in a paragraph for block indentation.
+	* @param {Node} block A selected node.
+	* @param {HTMLElement} root The editing boundary.
+	* @returns {Node} The containing block.
+	*/
+	function wrapInlineBlock(block, root) {
+		if (!isPhrasingContent(block)) return block;
+		let first = block;
+		while (first.parentNode !== root) first = first.parentNode;
+		if (!isPhrasingContent(first)) return first;
+		while (first.previousSibling && isPhrasingContent(first.previousSibling)) first = first.previousSibling;
+		const inline = [];
+		for (let node = first; node && isPhrasingContent(node); node = node.nextSibling) inline.push(node);
+		const paragraph = _fr0st_query.default.create("p");
+		_fr0st_query.default.before(inline[0], paragraph);
+		_fr0st_query.default.append(paragraph, inline);
+		return paragraph;
 	}
 
 // src/js/modals.js
@@ -818,103 +1034,6 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		});
 		controller.show(returnFocus);
 		return modal;
-	}
-
-// src/js/selection.js
-	var window$2 = _fr0st_query.default.getWindow();
-	/**
-	* @typedef {object} EditorSelectionMarkers
-	* @property {Text} [start] The start marker.
-	* @property {Text} [end] The end marker.
-	* @property {boolean} [backward=false] Whether the selection runs toward the start.
-	*/
-	/**
-	* Gets the current range, optionally restricted to an editing boundary.
-	* @param {HTMLElement|null} [container=null] The optional editing boundary.
-	* @returns {Range|null} The owned range, or null when the selection is elsewhere.
-	*/
-	function getRange(container = null) {
-		const selection = window$2.getSelection();
-		if (!selection.rangeCount) return null;
-		const range = selection.getRangeAt(0);
-		return !container || containsNode(container, range.startContainer) && containsNode(container, range.endContainer) ? range : null;
-	}
-	/**
-	* Normalizes text nodes while preserving the live range and its direction.
-	* @param {HTMLElement} container The content boundary.
-	*/
-	function normalizeText(container) {
-		const range = getRange(container)?.cloneRange();
-		const selection = window$2.getSelection();
-		const backward = range && !range.collapsed && selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
-		_fr0st_query.default.normalize(container);
-		selectRange(range, backward);
-	}
-	/**
-	* Restores a range from markers and removes the markers without losing direction.
-	* @param {EditorSelectionMarkers} [markers={}] The selection markers.
-	*/
-	function restoreSelection({ start, end, backward = false } = {}) {
-		if (!start?.isConnected || !end?.isConnected) {
-			_fr0st_query.default.remove(start);
-			_fr0st_query.default.remove(end);
-			return;
-		}
-		const range = _fr0st_query.default.createRange();
-		range.setStartAfter(start);
-		range.setEndBefore(end);
-		_fr0st_query.default.remove(start);
-		_fr0st_query.default.remove(end);
-		selectRange(range, backward);
-	}
-	/**
-	* Saves a range as empty text markers inside an optional editing boundary.
-	* @param {HTMLElement|null} [container=null] The optional editing boundary.
-	* @returns {EditorSelectionMarkers} The markers and selection direction.
-	*/
-	function saveSelection(container = null) {
-		const range = getRange(container);
-		if (!range) return {};
-		const selection = window$2.getSelection();
-		const backward = !range.collapsed && selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
-		const start = _fr0st_query.default.createText("");
-		const end = _fr0st_query.default.createText("");
-		const startRange = range.cloneRange();
-		const endRange = range.cloneRange();
-		startRange.collapse(true);
-		endRange.collapse(false);
-		endRange.insertNode(end);
-		startRange.insertNode(start);
-		return {
-			start,
-			end,
-			backward
-		};
-	}
-	/**
-	* Selects a node.
-	* @param {Node} node The node to select.
-	* @returns {Range} The selected range.
-	*/
-	function selectNode(node) {
-		const range = _fr0st_query.default.createRange();
-		range.selectNode(node);
-		selectRange(range);
-		return range;
-	}
-	/**
-	* Restores a connected range.
-	* @param {Range|null} range The range to select.
-	* @param {boolean} [backward=false] Whether to restore a backward selection.
-	*/
-	function selectRange(range, backward = false) {
-		if (!range || !range.startContainer.isConnected || !range.endContainer.isConnected) return;
-		const selection = window$2.getSelection();
-		if (backward) selection.setBaseAndExtent(range.endContainer, range.endOffset, range.startContainer, range.startOffset);
-		else {
-			selection.removeAllRanges();
-			selection.addRange(range);
-		}
 	}
 
 // src/js/shared-events.js
@@ -1389,26 +1508,8 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			* @param {KeyboardEvent} event The keyboard event.
 			*/
 			keyDown(event) {
-				if (!event.ctrlKey && !event.metaKey || event.altKey) return;
-				let action;
-				switch (event.key.toLowerCase()) {
-					case "b":
-						action = "bold";
-						break;
-					case "i":
-						action = "italic";
-						break;
-					case "u":
-						action = "underline";
-						break;
-					case "y":
-						action = "redo";
-						break;
-					case "z":
-						action = event.shiftKey ? "redo" : "undo";
-						break;
-					default: return;
-				}
+				const action = getShortcutAction(event);
+				if (!action) return;
 				event.preventDefault();
 				this[action]();
 			},
@@ -2325,7 +2426,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			if (!this.node) return;
 			const range = getRange(this.#editor);
 			if (!range) return;
-			let blocks = getSelectedBlocks(this.#editor, range, !outdent);
+			const blocks = getSelectedBlocks(this.#editor, range, !outdent);
 			if (outdent && !blocks.length) return;
 			this.#addHistory({
 				html: _fr0st_query.default.getHtml(this.#editor),
@@ -2334,27 +2435,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			this.#observe(false);
 			const markers = saveSelection(this.#editor);
 			try {
-				if (!blocks.length) blocks.push(markers.start);
-				blocks = blocks.map((block) => {
-					if (!isPhrasingContent(block)) return block;
-					let first = block;
-					while (first.parentNode !== this.#editor) first = first.parentNode;
-					if (!isPhrasingContent(first)) return first;
-					while (first.previousSibling && isPhrasingContent(first.previousSibling)) first = first.previousSibling;
-					const inline = [];
-					for (let node = first; node && isPhrasingContent(node); node = node.nextSibling) inline.push(node);
-					const paragraph = _fr0st_query.default.create("p");
-					_fr0st_query.default.before(inline[0], paragraph);
-					_fr0st_query.default.append(paragraph, inline);
-					return paragraph;
-				});
-				blocks = [...new Set(blocks)];
-				while (blocks.length) {
-					const group = [blocks.shift()];
-					while (blocks.length && group.at(-1).nextElementSibling === blocks[0]) group.push(blocks.shift());
-					if (outdent) outdentBlocks(group, this.#editor);
-					else indentBlocks(group);
-				}
+				applyIndentation(this.#editor, blocks.length ? blocks : [markers.start], outdent);
 			} finally {
 				restoreSelection(markers);
 				this.#normalize();
@@ -2843,43 +2924,10 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				const start = _fr0st_query.default.getProperty(this.#source, "selectionStart");
 				const end = _fr0st_query.default.getProperty(this.#source, "selectionEnd");
 				const value = _fr0st_query.default.getValue(this.#source);
-				const lines = value.split("\n");
-				const startLine = value.substring(0, start).split("\n").length - 1;
-				const endLine = value.substring(0, end).split("\n").length - 1;
-				const lineStarts = [];
-				let offset = 0;
-				for (const line of lines) {
-					lineStarts.push(offset);
-					offset += line.length + 1;
-				}
-				const lastLine = end > start && end === lineStarts[endLine] ? endLine - 1 : endLine;
-				const tab = "	";
-				let newStart = start;
-				let newEnd = end;
-				let newValue;
-				if (event.shiftKey) {
-					for (const [i, line] of lines.entries()) if (i >= startLine && i <= lastLine && line.startsWith(tab)) {
-						lines[i] = line.substring(1);
-						if (lineStarts[i] < start) newStart--;
-						if (lineStarts[i] < end) newEnd--;
-					}
-					newValue = lines.join("\n");
-				} else if (startLine !== endLine) {
-					for (const [i, line] of lines.entries()) if (i >= startLine && i <= lastLine) {
-						lines[i] = tab + line;
-						if (lineStarts[i] < start) newStart++;
-						newEnd++;
-					}
-					newValue = lines.join("\n");
-				} else {
-					newValue = value.substring(0, start) + "	" + value.substring(end);
-					newStart++;
-					if (start === end) newEnd++;
-					else newEnd = newStart;
-				}
+				const selection = indentSource(value, start, end, event.shiftKey);
 				_fr0st_query.default.select(this.#source);
-				document.execCommand("insertText", false, newValue);
-				this.#source.setSelectionRange(newStart, newEnd);
+				document.execCommand("insertText", false, selection.value);
+				this.#source.setSelectionRange(selection.start, selection.end);
 			});
 			this.listen(this.#source, "scroll.ui.editor", this.#debounce(() => {
 				const scrollY = _fr0st_query.default.getScrollY(this.#source);
@@ -3086,16 +3134,9 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			if (!this.node) return;
 			const active = document.activeElement;
 			this.#observe(false);
-			normalizeText(this.#editor);
-			const markers = saveSelection(this.#editor);
 			try {
-				normalizeStyles(this.#editor);
-				normalizeSpans(this.#editor);
-				normalizePhrasing(this.#editor);
-				joinAdjacentNodes(this.#editor, markers);
+				normalizeContent(this.#editor);
 			} finally {
-				restoreSelection(markers);
-				normalizeText(this.#editor);
 				this.#observe();
 				if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !containsNode(this.#editor, active) && document.activeElement !== active) active.focus({ preventScroll: true });
 			}
@@ -3891,13 +3932,8 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				submitText: this.constructor.lang.modals.insertVideo,
 				onSubmit: () => {
 					selectRange(range);
-					const url = _fr0st_query.default.getValue(urlInput);
-					let id;
-					try {
-						const parsed = new URL(url);
-						if (parsed.protocol === "https:" && (parsed.hostname === "youtu.be" || ["youtube.com", "www.youtube.com"].includes(parsed.hostname) && parsed.pathname === "/watch")) id = parsed.hostname === "youtu.be" ? parsed.pathname.slice(1) : parsed.searchParams.get("v");
-					} catch {}
-					if (!id || !/^[\w-]+$/.test(id)) {
+					const id = getVideoId(_fr0st_query.default.getValue(urlInput));
+					if (!id) {
 						_fr0st_query.default.setAttribute(urlInput, "aria-invalid", "true");
 						_fr0st_query.default.addClass(urlGroup, this.constructor.classes.formError);
 						_fr0st_query.default.setText(urlInvalidFeedback, this.constructor.lang.modals.videoUrlInvalid);

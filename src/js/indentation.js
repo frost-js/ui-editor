@@ -5,6 +5,32 @@ import { isPhrasingContent } from './normalize.js';
 const window = $.getWindow();
 
 /**
+ * Applies indentation to adjacent groups of selected blocks.
+ * @param {HTMLElement} root The editing boundary.
+ * @param {Node[]} blocks The selected blocks or inline nodes.
+ * @param {boolean} outdent Whether to decrease the indentation.
+ */
+export function applyIndentation(root, blocks, outdent) {
+    const selected = [...new Set(blocks.map((block) => wrapInlineBlock(block, root)))];
+
+    let index = 0;
+
+    while (index < selected.length) {
+        const group = [selected[index++]];
+
+        while (index < selected.length && group.at(-1).nextElementSibling === selected[index]) {
+            group.push(selected[index++]);
+        }
+
+        if (outdent) {
+            outdentBlocks(group, root);
+        } else {
+            indentBlocks(group);
+        }
+    }
+}
+
+/**
  * Gets an explicitly styled indentation in em units.
  * @param {HTMLElement} node The indented element.
  * @returns {number} The indentation, or zero when no positive inline margin is set.
@@ -142,6 +168,52 @@ export function indentBlocks(blocks) {
     $.setStyle(wrapper, 'marginInlineStart', '2em');
     $.before(first, wrapper);
     $.append(wrapper, blocks);
+}
+
+/**
+ * Indents or outdents a selection in the HTML source.
+ * @param {string} value The source text.
+ * @param {number} start The selection start.
+ * @param {number} end The selection end.
+ * @param {boolean} outdent Whether to remove leading tabs.
+ * @returns {{value: string, start: number, end: number}} The updated text and selection.
+ */
+export function indentSource(value, start, end, outdent) {
+    if (!outdent && !value.slice(start, end).includes('\n')) {
+        return {
+            value: value.slice(0, start) + '\t' + value.slice(end),
+            start: start + 1,
+            end: start + 1,
+        };
+    }
+
+    const lines = value.split('\n');
+    let offset = 0;
+    let newStart = start;
+    let newEnd = end;
+
+    for (const [index, line] of lines.entries()) {
+        // Exclude the next line when the selection ends at its start.
+        if (offset > end || (offset === end && start !== end)) {
+            break;
+        }
+
+        if (offset + line.length >= start && (!outdent || line.startsWith('\t'))) {
+            lines[index] = outdent ? line.slice(1) : '\t' + line;
+
+            if (offset < start) {
+                newStart += outdent ? -1 : 1;
+            }
+
+            if (offset < end) {
+                newEnd += outdent ? -1 : 1;
+            }
+        }
+
+        offset += line.length + 1;
+    }
+
+    return { value: lines.join('\n'), start: newStart, end: newEnd };
 }
 
 /**
@@ -395,4 +467,44 @@ function setIndent(node, indent) {
     if (indent > 0) {
         $.setStyle(node, 'marginInlineStart', `${Number(indent.toFixed(6))}em`);
     }
+}
+
+/**
+ * Wraps a run of inline content in a paragraph for block indentation.
+ * @param {Node} block A selected node.
+ * @param {HTMLElement} root The editing boundary.
+ * @returns {Node} The containing block.
+ */
+function wrapInlineBlock(block, root) {
+    if (!isPhrasingContent(block)) {
+        return block;
+    }
+
+    let first = block;
+
+    while (first.parentNode !== root) {
+        first = first.parentNode;
+    }
+
+    // Another selected node may already have wrapped this inline run.
+    if (!isPhrasingContent(first)) {
+        return first;
+    }
+
+    while (first.previousSibling && isPhrasingContent(first.previousSibling)) {
+        first = first.previousSibling;
+    }
+
+    const inline = [];
+
+    for (let node = first; node && isPhrasingContent(node); node = node.nextSibling) {
+        inline.push(node);
+    }
+
+    const paragraph = $.create('p');
+
+    $.before(inline[0], paragraph);
+    $.append(paragraph, inline);
+
+    return paragraph;
 }

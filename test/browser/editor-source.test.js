@@ -23,6 +23,8 @@ test.describe('Editor source', () => {
             ['inserts a tab at the caret', 'abc', 1, 1, false, 'a\tbc', [2, 2]],
             ['replaces a selected run with a tab', 'abc', 1, 2, false, 'a\tc', [2, 2]],
             ['indents selected lines', 'one\ntwo\nthree', 0, 7, false, '\tone\n\ttwo\nthree', [0, 9]],
+            ['leaves the next line untouched when the selection ends at its start', 'one\ntwo', 1, 4, false, '\tone\ntwo', [2, 5]],
+            ['outdents at the start of a line without moving the caret', 'one\n\ttwo', 4, 4, true, 'one\ntwo', [4, 4]],
             ['outdents selected lines and retains their selection', '\tone\n\ttwo\nthree', 1, 9, true, 'one\ntwo\nthree', [0, 7]],
         ]) {
             test(`source mode ${name}`, async ({ page }) => {

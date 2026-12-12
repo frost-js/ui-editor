@@ -2,6 +2,7 @@
 
 import $ from '@fr0st/query';
 import { containsNode } from './helpers.js';
+import { normalizeText, restoreSelection, saveSelection } from './selection.js';
 
 const transparent = 'rgba(0, 0, 0, 0)';
 const mergeSelector = [
@@ -53,6 +54,26 @@ export function joinAdjacentNodes(container, markers) {
 
         $.prepend(next, [...$.contents(element), ...moveMarkers]);
         $.detach(element);
+    }
+}
+
+/**
+ * Normalizes editor markup while preserving the selection.
+ * @param {HTMLElement} container The editable content.
+ */
+export function normalizeContent(container) {
+    normalizeText(container);
+
+    const markers = saveSelection(container);
+
+    try {
+        normalizeStyles(container);
+        normalizeSpans(container);
+        normalizePhrasing(container);
+        joinAdjacentNodes(container, markers);
+    } finally {
+        restoreSelection(markers);
+        normalizeText(container);
     }
 }
 

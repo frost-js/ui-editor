@@ -2,13 +2,13 @@
 
 import $ from '@fr0st/query';
 import { BaseComponent, Dropdown, generateId, Modal, Popper, Tooltip } from '@fr0st/ui';
-import { containsNode, hasMergedCells } from './helpers.js';
+import { containsNode, getShortcutAction, getVideoId, hasMergedCells } from './helpers.js';
 import { getSelectionData, restoreSelectionData } from './history.js';
 import icons from './icons.js';
-import { getSelectedBlocks, indentBlocks, outdentBlocks } from './indentation.js';
+import { applyIndentation, getSelectedBlocks, indentSource } from './indentation.js';
 import { createCheckbox, createFileInput, createInput, createModal } from './modals.js';
-import { isPhrasingContent, joinAdjacentNodes, normalizePhrasing, normalizeSpans, normalizeStyles } from './normalize.js';
-import { getRange, normalizeText, restoreSelection, saveSelection, selectNode, selectRange } from './selection.js';
+import { normalizeContent } from './normalize.js';
+import { getRange, restoreSelection, saveSelection, selectNode, selectRange } from './selection.js';
 import { addEditor, removeEditor, resetDragCount } from './shared-events.js';
 import { buttons, colors, fonts, fontSizes, styles } from './values.js';
 
@@ -274,34 +274,13 @@ export default class Editor extends BaseComponent {
          * @param {KeyboardEvent} event The keyboard event.
          */
         keyDown(event) {
-            if ((!event.ctrlKey && !event.metaKey) || event.altKey) {
+            const action = getShortcutAction(event);
+
+            if (!action) {
                 return;
             }
 
-            let action;
-
-            switch (event.key.toLowerCase()) {
-                case 'b':
-                    action = 'bold';
-                    break;
-                case 'i':
-                    action = 'italic';
-                    break;
-                case 'u':
-                    action = 'underline';
-                    break;
-                case 'y':
-                    action = 'redo';
-                    break;
-                case 'z':
-                    action = event.shiftKey ? 'redo' : 'undo';
-                    break;
-                default:
-                    return;
-            }
-
             event.preventDefault();
-
             this[action]();
         },
         defaultFont: 'Arial',
@@ -1521,7 +1500,7 @@ export default class Editor extends BaseComponent {
             return;
         }
 
-        let blocks = getSelectedBlocks(this.#editor, range, !outdent);
+        const blocks = getSelectedBlocks(this.#editor, range, !outdent);
 
         if (outdent && !blocks.length) {
             return;
@@ -1533,58 +1512,7 @@ export default class Editor extends BaseComponent {
         const markers = saveSelection(this.#editor);
 
         try {
-            if (!blocks.length) {
-                blocks.push(markers.start);
-            }
-
-            blocks = blocks.map((block) => {
-                if (!isPhrasingContent(block)) {
-                    return block;
-                }
-
-                let first = block;
-
-                while (first.parentNode !== this.#editor) {
-                    first = first.parentNode;
-                }
-
-                // Another selected node may already have wrapped this inline run.
-                if (!isPhrasingContent(first)) {
-                    return first;
-                }
-
-                while (first.previousSibling && isPhrasingContent(first.previousSibling)) {
-                    first = first.previousSibling;
-                }
-
-                const inline = [];
-
-                for (let node = first; node && isPhrasingContent(node); node = node.nextSibling) {
-                    inline.push(node);
-                }
-
-                const paragraph = $.create('p');
-
-                $.before(inline[0], paragraph);
-                $.append(paragraph, inline);
-
-                return paragraph;
-            });
-            blocks = [...new Set(blocks)];
-
-            while (blocks.length) {
-                const group = [blocks.shift()];
-
-                while (blocks.length && group.at(-1).nextElementSibling === blocks[0]) {
-                    group.push(blocks.shift());
-                }
-
-                if (outdent) {
-                    outdentBlocks(group, this.#editor);
-                } else {
-                    indentBlocks(group);
-                }
-            }
+            applyIndentation(this.#editor, blocks.length ? blocks : [markers.start], outdent);
         } finally {
             restoreSelection(markers);
             this.#normalize();
@@ -2321,71 +2249,11 @@ export default class Editor extends BaseComponent {
             const start = $.getProperty(this.#source, 'selectionStart');
             const end = $.getProperty(this.#source, 'selectionEnd');
             const value = $.getValue(this.#source);
-            const lines = value.split('\n');
-
-            const startLine = value.substring(0, start).split('\n').length - 1;
-            const endLine = value.substring(0, end).split('\n').length - 1;
-
-            const lineStarts = [];
-            let offset = 0;
-
-            for (const line of lines) {
-                lineStarts.push(offset);
-                offset += line.length + 1;
-            }
-
-            const lastLine = end > start && end === lineStarts[endLine] ? endLine - 1 : endLine;
-            const tab = '\t';
-
-            let newStart = start;
-            let newEnd = end;
-            let newValue;
-
-            if (event.shiftKey) {
-                for (const [i, line] of lines.entries()) {
-                    if (i >= startLine && i <= lastLine && line.startsWith(tab)) {
-                        lines[i] = line.substring(1);
-
-                        if (lineStarts[i] < start) {
-                            newStart--;
-                        }
-
-                        if (lineStarts[i] < end) {
-                            newEnd--;
-                        }
-                    }
-                }
-
-                newValue = lines.join('\n');
-            } else if (startLine !== endLine) {
-                for (const [i, line] of lines.entries()) {
-                    if (i >= startLine && i <= lastLine) {
-                        lines[i] = tab + line;
-
-                        if (lineStarts[i] < start) {
-                            newStart++;
-                        }
-
-                        newEnd++;
-                    }
-                }
-
-                newValue = lines.join('\n');
-            } else {
-                newValue = value.substring(0, start) + '\t' + value.substring(end);
-
-                newStart++;
-
-                if (start === end) {
-                    newEnd++;
-                } else {
-                    newEnd = newStart;
-                }
-            }
+            const selection = indentSource(value, start, end, event.shiftKey);
 
             $.select(this.#source);
-            document.execCommand('insertText', false, newValue);
-            this.#source.setSelectionRange(newStart, newEnd);
+            document.execCommand('insertText', false, selection.value);
+            this.#source.setSelectionRange(selection.start, selection.end);
         });
 
         this.listen(this.#source, 'scroll.ui.editor', this.#debounce(() => {
@@ -2668,18 +2536,10 @@ export default class Editor extends BaseComponent {
         const active = document.activeElement;
 
         this.#observe(false);
-        normalizeText(this.#editor);
-
-        const markers = saveSelection(this.#editor);
 
         try {
-            normalizeStyles(this.#editor);
-            normalizeSpans(this.#editor);
-            normalizePhrasing(this.#editor);
-            joinAdjacentNodes(this.#editor, markers);
+            normalizeContent(this.#editor);
         } finally {
-            restoreSelection(markers);
-            normalizeText(this.#editor);
             this.#observe();
 
             if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !containsNode(this.#editor, active) && document.activeElement !== active) {
@@ -3825,20 +3685,9 @@ export default class Editor extends BaseComponent {
             onSubmit: () => {
                 selectRange(range);
 
-                const url = $.getValue(urlInput);
-                let id;
+                const id = getVideoId($.getValue(urlInput));
 
-                try {
-                    const parsed = new URL(url);
-
-                    if (parsed.protocol === 'https:' && (parsed.hostname === 'youtu.be' || ['youtube.com', 'www.youtube.com'].includes(parsed.hostname) && parsed.pathname === '/watch')) {
-                        id = parsed.hostname === 'youtu.be' ? parsed.pathname.slice(1) : parsed.searchParams.get('v');
-                    }
-                } catch {
-                    // Invalid URLs use the same inline validation feedback.
-                }
-
-                if (!id || !/^[\w-]+$/.test(id)) {
+                if (!id) {
                     $.setAttribute(urlInput, 'aria-invalid', 'true');
                     $.addClass(urlGroup, this.constructor.classes.formError);
                     $.setText(urlInvalidFeedback, this.constructor.lang.modals.videoUrlInvalid);
