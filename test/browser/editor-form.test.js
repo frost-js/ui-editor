@@ -330,3 +330,46 @@ test.describe('Editor forms', () => {
         });
     });
 });
+
+test.describe('Editor form ownership', () => {
+    for (const placement of ['inside', 'outside']) {
+        test(`keeps the value and validity in sync ${placement} the owning form`, async ({ page }) => {
+            const instance = await page.evaluateHandle((placement) => {
+                $.setHtml(document.body,
+                    '<form id="owner"><label for="field">Article</label>' +
+                    '<textarea id="field" name="article" required>&lt;p&gt;Original&lt;/p&gt;</textarea>' +
+                    '<button type="reset">Reset</button></form>',
+                );
+
+                const field = $.findOne('#field');
+                if (placement === 'outside') {
+                    field.setAttribute('form', 'owner');
+                    document.body.append(field);
+                }
+
+                return UI.Editor.init(field, { buttons: [['bold']] });
+            }, placement);
+
+            const readState = () => instance.evaluate((control) => {
+                const form = $.findOne('#owner');
+                return {
+                    value: control.node.value,
+                    submitted: new FormData(form).get('article'),
+                    valid: form.checkValidity(),
+                };
+            });
+
+            const initial = { value: '<p>Original</p>', submitted: '<p>Original</p>', valid: true };
+            expect(await readState()).toEqual(initial);
+
+            const editor = page.getByRole('textbox', { name: 'Article' });
+            await editor.click();
+            await editor.press('End');
+            await editor.pressSequentially(' draft');
+
+            await expect.poll(readState).toEqual({ value: '<p>Original draft</p>', submitted: '<p>Original draft</p>', valid: true });
+            await page.getByRole('button', { name: 'Reset' }).click();
+            await expect.poll(readState).toEqual(initial);
+        });
+    }
+});
