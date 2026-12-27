@@ -4,7 +4,7 @@
 }
 .editor-panel:focus-within {
   border-color: var(--ui-editor-focus-color);
-  box-shadow: 0 0 0 var(--ui-editor-focus-width) rgb(from var(--ui-editor-focus-color) r g b/var(--ui-focus-ring-opacity));
+  box-shadow: 0 0 0 var(--ui-editor-focus-width) rgb(from var(--ui-editor-focus-color) r g b / var(--ui-focus-ring-opacity));
 }
 
 .editor-container,
