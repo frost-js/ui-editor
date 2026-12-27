@@ -1,5 +1,4 @@
 import $ from '@fr0st/query';
-import { containsNode } from './helpers.js';
 
 const window = $.getWindow();
 
@@ -58,7 +57,7 @@ function getPathToNode(node, container) {
 export function getSelectionData(container) {
     const { anchorNode, anchorOffset, focusNode, focusOffset } = window.getSelection();
 
-    if (!containsNode(container, anchorNode) || !containsNode(container, focusNode)) {
+    if (!$.containsNode(container, anchorNode) || !$.containsNode(container, focusNode)) {
         return null;
     }
 

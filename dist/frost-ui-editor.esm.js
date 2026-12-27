@@ -3,15 +3,6 @@ import $ from "@fr0st/query";
 
 // src/js/helpers.js
 /**
-* Checks whether a node is the parent itself or one of its descendants.
-* @param {Node|null|undefined} parent The parent node.
-* @param {Node|null|undefined} node The node to check.
-* @returns {boolean} Whether the parent contains the node.
-*/
-function containsNode(parent, node) {
-	return Boolean(parent && node) && ($.isSame(parent, node) || $.hasDescendent(parent, node));
-}
-/**
 * Resolves the default editor shortcuts.
 * @param {KeyboardEvent} event The key press.
 * @returns {string|null} The action to invoke, if any.
@@ -100,7 +91,7 @@ function getPathToNode(node, container) {
 */
 function getSelectionData(container) {
 	const { anchorNode, anchorOffset, focusNode, focusOffset } = window$4.getSelection();
-	if (!containsNode(container, anchorNode) || !containsNode(container, focusNode)) return null;
+	if (!$.containsNode(container, anchorNode) || !$.containsNode(container, focusNode)) return null;
 	return {
 		anchorPath: getPathToNode(anchorNode, container),
 		anchorOffset,
@@ -185,7 +176,7 @@ function getRange(container = null) {
 	const selection = window$3.getSelection();
 	if (!selection.rangeCount) return null;
 	const range = selection.getRangeAt(0);
-	return !container || containsNode(container, range.startContainer) && containsNode(container, range.endContainer) ? range : null;
+	return !container || $.containsNode(container, range.startContainer) && $.containsNode(container, range.endContainer) ? range : null;
 }
 /**
 * Normalizes text nodes while preserving the live range and its direction.
@@ -362,7 +353,7 @@ function joinAdjacentNodes(container, markers) {
 	const elements = $.find(mergeSelector, container);
 	const isMarker = (node) => node === markers.start || node === markers.end;
 	for (const element of elements) {
-		if (!containsNode(container, element)) continue;
+		if (!$.containsNode(container, element)) continue;
 		const moveMarkers = [];
 		let next = element.nextSibling;
 		while (next && isMarker(next)) {
@@ -398,7 +389,7 @@ function normalizeContent(container) {
 function normalizePhrasing(container) {
 	const elements = $.find("h1, h2, h3, h4, h5, h6, p, pre", container);
 	for (const element of elements) {
-		if (!containsNode(container, element)) continue;
+		if (!$.containsNode(container, element)) continue;
 		const contents = $.contents(element);
 		if (!contents.length) continue;
 		for (const [i, child] of contents.entries()) {
@@ -541,7 +532,7 @@ function getIndentWrapper(block, root) {
 function getSelectedBlocks(root, range, includeInline = false) {
 	const anchor = $._isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement;
 	const item = $.is(anchor, "li") ? anchor : $.closest(anchor, "li")[0];
-	if (item && containsNode(root, item) && containsNode(item.parentElement, range.endContainer)) return [...item.parentElement.children].filter((node) => $.is(node, "li") && intersects(range, node));
+	if (item && $.containsNode(root, item) && $.containsNode(item.parentElement, range.endContainer)) return [...item.parentElement.children].filter((node) => $.is(node, "li") && intersects(range, node));
 	const blocks = [];
 	const visit = (parent) => {
 		for (const child of [...parent.children]) {
@@ -633,7 +624,7 @@ function indentSource(value, start, end, outdent) {
 * @returns {boolean} Whether the block contains selected content.
 */
 function intersects(range, block) {
-	if (range.collapsed) return containsNode(block, range.startContainer);
+	if (range.collapsed) return $.containsNode(block, range.startContainer);
 	const start = range.cloneRange();
 	const end = range.cloneRange();
 	start.collapse(true);
@@ -1081,6 +1072,61 @@ function removeEditor(editor) {
 function resetDragCount() {
 	dragCount = 0;
 	for (const current of editors.values()) current.resetDropTarget();
+}
+
+// src/js/toolbar.js
+/** @import Editor from './editor.js'; */
+/**
+* Renders toolbar groups and nested dropdown groups with the same button factory.
+* @param {HTMLElement} toolbar The toolbar container.
+* @param {string[][]} groups The top-level button groups.
+* @param {Editor} editor The owner for listeners and custom dropdown renderers.
+* @param {(type: string) => HTMLButtonElement} createButton Creates and registers a button.
+* @param {(dropdown: Dropdown) => void} ownDropdown Registers a dropdown for disposal.
+*/
+function renderToolbarGroups(toolbar, groups, editor, createButton, ownDropdown) {
+	const { classes, plugins } = editor.constructor;
+	const document = toolbar.ownerDocument;
+	const renderGroups = (parent, groups, nested = false) => {
+		for (const items of groups) {
+			const group = $.create("div", {
+				class: classes.btnGroup,
+				attributes: nested ? { role: "group" } : {}
+			});
+			for (const type of items) {
+				const button = createButton(type);
+				const data = plugins[type];
+				if (!("dropdown" in data)) {
+					$.append(group, button);
+					continue;
+				}
+				const wrapper = $.create("div", {
+					class: classes.dropdownGroup,
+					attributes: { role: "group" }
+				});
+				$.addClass(button, classes.dropdownToggle);
+				$.setDataset(button, { uiToggle: "dropdown" });
+				$.setAttribute(button, {
+					"aria-haspopup": true,
+					"aria-expanded": false
+				});
+				$.append(wrapper, button);
+				const dropdown = $.create("div", { class: classes.dropdown });
+				if ($._isArray(data.dropdown)) {
+					$.addClass(dropdown, classes.dropdownButtons);
+					renderGroups(dropdown, data.dropdown, true);
+				} else if ($._isFunction(data.dropdown)) data.dropdown.call(editor, dropdown);
+				$.append(wrapper, dropdown);
+				$.append(group, wrapper);
+				ownDropdown(Dropdown.init(button));
+				editor.listen(document, "keydown.ui.editor", (event) => {
+					if (event.code === "Escape" && $.containsNode(dropdown, document.activeElement)) $.focus(button);
+				}, { capture: true });
+			}
+			$.append(parent, group);
+		}
+	};
+	renderGroups(toolbar, groups);
 }
 
 // src/js/values.js
@@ -2007,7 +2053,7 @@ var Editor = class extends BaseComponent {
 		if (!this.node) return;
 		const node = this.node;
 		const active = document.activeElement;
-		const restoreFocus = containsNode(this.#container, active) || containsNode(this.#modal, active) || containsNode(this.#fullScreen, active);
+		const restoreFocus = $.containsNode(this.#container, active) || $.containsNode(this.#modal, active) || $.containsNode(this.#fullScreen, active);
 		removeEditor(this);
 		this.#observer?.disconnect();
 		this.#observer = null;
@@ -2156,7 +2202,7 @@ var Editor = class extends BaseComponent {
 			image.onerror = null;
 		};
 		image.onload = () => {
-			if (this.node && containsNode(this.#editor, newImg)) {
+			if (this.node && $.containsNode(this.#editor, newImg)) {
 				const maxWidth = $.width(this.#editor, { boxSize: $.CONTENT_BOX });
 				$.setStyle(newImg, { width: `${Math.min(image.width, maxWidth)}px` });
 			}
@@ -2794,7 +2840,7 @@ var Editor = class extends BaseComponent {
 			this.#highlightImage(this.#currentNode);
 		};
 		const upEvent = () => {
-			if (this.#currentNode?.isConnected && containsNode(this.#editor, this.#currentNode)) selectNode(this.#currentNode).collapse(false);
+			if (this.#currentNode?.isConnected && $.containsNode(this.#editor, this.#currentNode)) selectNode(this.#currentNode).collapse(false);
 			this.#updateValue();
 			this.#observe();
 		};
@@ -2851,7 +2897,7 @@ var Editor = class extends BaseComponent {
 			},
 			removePopover: () => this.#removePopover(),
 			selectionChange: (range) => {
-				if (!range || !containsNode(this.#editor, range.startContainer) || !containsNode(this.#editor, range.endContainer)) {
+				if (!range || !$.containsNode(this.#editor, range.startContainer) || !$.containsNode(this.#editor, range.endContainer)) {
 					this.#removePopover();
 					return;
 				}
@@ -2913,7 +2959,7 @@ var Editor = class extends BaseComponent {
 			event.preventDefault();
 			event.stopPropagation();
 			if ($.is(this.node, ":disabled") || $.getProperty(this.node, "readOnly") && !["source", "fullScreen"].includes(action) || $.is(event.currentTarget, "[aria-disabled=\"true\"]")) return;
-			if (this.#lastRange && containsNode(this.#editor, this.#lastRange.startContainer) && containsNode(this.#editor, this.#lastRange.endContainer)) selectRange(this.#lastRange);
+			if (this.#lastRange && $.containsNode(this.#editor, this.#lastRange.startContainer) && $.containsNode(this.#editor, this.#lastRange.endContainer)) selectRange(this.#lastRange);
 			this.constructor.plugins[action].action.call(this);
 		}, { delegate: "[data-ui-action]" });
 		this.listen(this.#toolbar, "click.ui.editor", (event) => {
@@ -2973,7 +3019,7 @@ var Editor = class extends BaseComponent {
 		$.focus(this.#editor);
 		if (!this.node) return;
 		if (current) selectRange(current, backward);
-		else if (saved && containsNode(this.#editor, saved.startContainer) && containsNode(this.#editor, saved.endContainer)) selectRange(saved);
+		else if (saved && $.containsNode(this.#editor, saved.startContainer) && $.containsNode(this.#editor, saved.endContainer)) selectRange(saved);
 		else {
 			const range = $.createRange();
 			let target = this.#editor;
@@ -3107,7 +3153,7 @@ var Editor = class extends BaseComponent {
 			normalizeContent(this.#editor);
 		} finally {
 			this.#observe();
-			if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !containsNode(this.#editor, active) && document.activeElement !== active) active.focus({ preventScroll: true });
+			if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !$.containsNode(this.#editor, active) && document.activeElement !== active) active.focus({ preventScroll: true });
 		}
 	}
 	/**
@@ -3202,7 +3248,7 @@ var Editor = class extends BaseComponent {
 			return;
 		}
 		const range = getRange(this.#editor);
-		if (this.#currentNode && range && (!range.collapsed && range.intersectsNode(this.#currentNode) || containsNode(this.#currentNode, baseNode))) return;
+		if (this.#currentNode && range && (!range.collapsed && range.intersectsNode(this.#currentNode) || $.containsNode(this.#currentNode, baseNode))) return;
 		const currentNode = $.is(baseNode, "a") ? baseNode : $.closest(baseNode, "a", this.#editor).shift();
 		if (!currentNode) {
 			this.#removePopover();
@@ -3280,7 +3326,7 @@ var Editor = class extends BaseComponent {
 			position: "start",
 			minContact: 0,
 			afterUpdate: (_, anchor) => {
-				if (containsNode(this.#editor, anchor)) {
+				if ($.containsNode(this.#editor, anchor)) {
 					if (originalPlacement === null) $.removeAttribute(anchor, "data-ui-placement");
 					else $.setAttribute(anchor, "data-ui-placement", originalPlacement);
 				}
@@ -3623,71 +3669,23 @@ var Editor = class extends BaseComponent {
 				"aria-label": this.constructor.lang.toolbar
 			}
 		});
-		for (const buttons of this.#toolbarButtons) {
-			const buttonGroup = $.create("div", { class: this.constructor.classes.btnGroup });
-			for (const type of buttons) this.#renderToolbarButton(type, buttonGroup);
-			$.append(this.#toolbar, buttonGroup);
-		}
+		renderToolbarGroups(this.#toolbar, this.#toolbarButtons, this, (type) => {
+			const data = this.constructor.plugins[type];
+			const button = this.#renderButton({
+				icon: type,
+				title: this.constructor.lang.plugins[type],
+				...data
+			});
+			this.#buttons.push({
+				button,
+				data,
+				type
+			});
+			this.#setToolbarData(button, data, type);
+			return button;
+		}, (dropdown) => this.#ownComponent(dropdown));
 		$.append(header, this.#toolbar);
 		$.append(this.#container, header);
-	}
-	/**
-	* Renders a toolbar button.
-	* @param {string} type The button type.
-	* @param {HTMLElement} parent The parent element.
-	*/
-	#renderToolbarButton(type, parent) {
-		const data = this.constructor.plugins[type];
-		const button = this.#renderButton({
-			icon: type,
-			title: this.constructor.lang.plugins[type],
-			...data
-		});
-		this.#buttons.push({
-			button,
-			data,
-			type
-		});
-		this.#setToolbarData(button, data, type);
-		if ("dropdown" in data) this.#renderToolbarDropdown(parent, button, data.dropdown);
-		else $.append(parent, button);
-	}
-	/**
-	* Renders a toolbar dropdown.
-	* @param {HTMLElement} buttonGroup The button group element.
-	* @param {HTMLElement} button The button element.
-	* @param {string[][]|EditorDropdownCallback} dropdownContent The toolbar groups or dropdown renderer.
-	*/
-	#renderToolbarDropdown(buttonGroup, button, dropdownContent) {
-		const dropGroup = $.create("div", {
-			class: this.constructor.classes.dropdownGroup,
-			attributes: { role: "group" }
-		});
-		$.addClass(button, this.constructor.classes.dropdownToggle);
-		$.setDataset(button, { uiToggle: "dropdown" });
-		$.setAttribute(button, {
-			"aria-haspopup": true,
-			"aria-expanded": false
-		});
-		$.append(dropGroup, button);
-		const dropdown = $.create("div", { class: this.constructor.classes.dropdown });
-		if ($._isArray(dropdownContent)) {
-			$.addClass(dropdown, this.constructor.classes.dropdownButtons);
-			for (const dropdownItems of dropdownContent) {
-				const subDropGroup = $.create("div", {
-					class: this.constructor.classes.btnGroup,
-					attributes: { role: "group" }
-				});
-				for (const type of dropdownItems) this.#renderToolbarButton(type, subDropGroup);
-				$.append(dropdown, subDropGroup);
-			}
-		} else if ($._isFunction(dropdownContent)) dropdownContent.call(this, dropdown);
-		$.append(dropGroup, dropdown);
-		$.append(buttonGroup, dropGroup);
-		this.#ownComponent(Dropdown.init(button));
-		this.listen(document, "keydown.ui.editor", (event) => {
-			if (event.code === "Escape" && containsNode(dropdown, document.activeElement)) $.focus(button);
-		}, { capture: true });
 	}
 	/**
 	* Resets the drop text.
@@ -4041,12 +4039,12 @@ var Editor = class extends BaseComponent {
 	*/
 	#updateTable(td, callback) {
 		const table = $.closest(td, "table")[0];
-		if (!table || !containsNode(this.#editor, table) || hasMergedCells(table)) return;
+		if (!table || !$.containsNode(this.#editor, table) || hasMergedCells(table)) return;
 		this.#observe(false);
 		try {
 			callback(td, $.closest(td, "tr")[0], table);
 			if (!$.find("th, td", table).length) $.remove(table);
-			if (containsNode(this.#editor, td)) selectNode(td).collapse(true);
+			if ($.containsNode(this.#editor, td)) selectNode(td).collapse(true);
 			this.#normalize();
 			this.#checkEmpty();
 			this.#updateValue();

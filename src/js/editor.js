@@ -2,7 +2,7 @@
 
 import $ from '@fr0st/query';
 import { BaseComponent, Dropdown, generateId, Modal, Popper, Tooltip } from '@fr0st/ui';
-import { containsNode, getShortcutAction, getVideoId, hasMergedCells } from './helpers.js';
+import { getShortcutAction, getVideoId, hasMergedCells } from './helpers.js';
 import { getSelectionData, restoreSelectionData } from './history.js';
 import icons from './icons.js';
 import { applyIndentation, getSelectedBlocks, indentSource } from './indentation.js';
@@ -10,6 +10,7 @@ import { createCheckbox, createFileInput, createInput, createModal } from './mod
 import { normalizeContent } from './normalize.js';
 import { getRange, restoreSelection, saveSelection, selectNode, selectRange } from './selection.js';
 import { addEditor, removeEditor, resetDragCount } from './shared-events.js';
+import { renderToolbarGroups } from './toolbar.js';
 import { buttons, colors, fonts, fontSizes, styles } from './values.js';
 
 const document = $.getContext();
@@ -972,8 +973,8 @@ export default class Editor extends BaseComponent {
 
         const node = this.node;
         const active = document.activeElement;
-        const restoreFocus = containsNode(this.#container, active) ||
-                containsNode(this.#modal, active) || containsNode(this.#fullScreen, active);
+        const restoreFocus = $.containsNode(this.#container, active) ||
+                $.containsNode(this.#modal, active) || $.containsNode(this.#fullScreen, active);
 
         removeEditor(this);
         this.#observer?.disconnect();
@@ -1185,7 +1186,7 @@ export default class Editor extends BaseComponent {
         };
 
         image.onload = () => {
-            if (this.node && containsNode(this.#editor, newImg)) {
+            if (this.node && $.containsNode(this.#editor, newImg)) {
                 const maxWidth = $.width(this.#editor, { boxSize: $.CONTENT_BOX });
 
                 $.setStyle(newImg, { width: `${Math.min(image.width, maxWidth)}px` });
@@ -2103,7 +2104,7 @@ export default class Editor extends BaseComponent {
         };
 
         const upEvent = () => {
-            if (this.#currentNode?.isConnected && containsNode(this.#editor, this.#currentNode)) {
+            if (this.#currentNode?.isConnected && $.containsNode(this.#editor, this.#currentNode)) {
                 const range = selectNode(this.#currentNode);
 
                 range.collapse(false);
@@ -2187,7 +2188,7 @@ export default class Editor extends BaseComponent {
             },
             removePopover: () => this.#removePopover(),
             selectionChange: (range) => {
-                if (!range || !containsNode(this.#editor, range.startContainer) || !containsNode(this.#editor, range.endContainer)) {
+                if (!range || !$.containsNode(this.#editor, range.startContainer) || !$.containsNode(this.#editor, range.endContainer)) {
                     this.#removePopover();
 
                     return;
@@ -2281,7 +2282,7 @@ export default class Editor extends BaseComponent {
                 return;
             }
 
-            if (this.#lastRange && containsNode(this.#editor, this.#lastRange.startContainer) && containsNode(this.#editor, this.#lastRange.endContainer)) {
+            if (this.#lastRange && $.containsNode(this.#editor, this.#lastRange.startContainer) && $.containsNode(this.#editor, this.#lastRange.endContainer)) {
                 selectRange(this.#lastRange);
             }
 
@@ -2366,7 +2367,7 @@ export default class Editor extends BaseComponent {
 
         if (current) {
             selectRange(current, backward);
-        } else if (saved && containsNode(this.#editor, saved.startContainer) && containsNode(this.#editor, saved.endContainer)) {
+        } else if (saved && $.containsNode(this.#editor, saved.startContainer) && $.containsNode(this.#editor, saved.endContainer)) {
             selectRange(saved);
         } else {
             const range = $.createRange();
@@ -2542,7 +2543,7 @@ export default class Editor extends BaseComponent {
         } finally {
             this.#observe();
 
-            if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !containsNode(this.#editor, active) && document.activeElement !== active) {
+            if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !$.containsNode(this.#editor, active) && document.activeElement !== active) {
                 active.focus({ preventScroll: true });
             }
         }
@@ -2668,7 +2669,7 @@ export default class Editor extends BaseComponent {
 
         const range = getRange(this.#editor);
 
-        if (this.#currentNode && range && (!range.collapsed && range.intersectsNode(this.#currentNode) || containsNode(this.#currentNode, baseNode))) {
+        if (this.#currentNode && range && (!range.collapsed && range.intersectsNode(this.#currentNode) || $.containsNode(this.#currentNode, baseNode))) {
             return;
         }
 
@@ -2802,7 +2803,7 @@ export default class Editor extends BaseComponent {
                 minContact: 0,
                 afterUpdate: (_, anchor) => {
                     // Positioning metadata belongs to the UI, not the submitted content.
-                    if (containsNode(this.#editor, anchor)) {
+                    if ($.containsNode(this.#editor, anchor)) {
                         if (originalPlacement === null) {
                             $.removeAttribute(anchor, 'data-ui-placement');
                         } else {
@@ -3291,102 +3292,24 @@ export default class Editor extends BaseComponent {
             },
         });
 
-        for (const buttons of this.#toolbarButtons) {
-            const buttonGroup = $.create('div', {
-                class: this.constructor.classes.btnGroup,
+        renderToolbarGroups(this.#toolbar, this.#toolbarButtons, this, (type) => {
+            const data = this.constructor.plugins[type];
+
+            const button = this.#renderButton({
+                icon: type,
+                title: this.constructor.lang.plugins[type],
+                ...data,
             });
 
-            for (const type of buttons) {
-                this.#renderToolbarButton(type, buttonGroup);
-            }
+            this.#buttons.push({ button, data, type });
 
-            $.append(this.#toolbar, buttonGroup);
-        }
+            this.#setToolbarData(button, data, type);
+
+            return button;
+        }, (dropdown) => this.#ownComponent(dropdown));
 
         $.append(header, this.#toolbar);
         $.append(this.#container, header);
-    }
-
-    /**
-     * Renders a toolbar button.
-     * @param {string} type The button type.
-     * @param {HTMLElement} parent The parent element.
-     */
-    #renderToolbarButton(type, parent) {
-        const data = this.constructor.plugins[type];
-
-        const button = this.#renderButton({
-            icon: type,
-            title: this.constructor.lang.plugins[type],
-            ...data,
-        });
-
-        this.#buttons.push({ button, data, type });
-
-        this.#setToolbarData(button, data, type);
-
-        if ('dropdown' in data) {
-            this.#renderToolbarDropdown(parent, button, data.dropdown);
-        } else {
-            $.append(parent, button);
-        }
-    }
-
-    /**
-     * Renders a toolbar dropdown.
-     * @param {HTMLElement} buttonGroup The button group element.
-     * @param {HTMLElement} button The button element.
-     * @param {string[][]|EditorDropdownCallback} dropdownContent The toolbar groups or dropdown renderer.
-     */
-    #renderToolbarDropdown(buttonGroup, button, dropdownContent) {
-        const dropGroup = $.create('div', {
-            class: this.constructor.classes.dropdownGroup,
-            attributes: {
-                role: 'group',
-            },
-        });
-
-        $.addClass(button, this.constructor.classes.dropdownToggle);
-        $.setDataset(button, { uiToggle: 'dropdown' });
-        $.setAttribute(button, {
-            'aria-haspopup': true,
-            'aria-expanded': false,
-        });
-        $.append(dropGroup, button);
-
-        const dropdown = $.create('div', {
-            class: this.constructor.classes.dropdown,
-        });
-
-        if ($._isArray(dropdownContent)) {
-            $.addClass(dropdown, this.constructor.classes.dropdownButtons);
-
-            for (const dropdownItems of dropdownContent) {
-                const subDropGroup = $.create('div', {
-                    class: this.constructor.classes.btnGroup,
-                    attributes: {
-                        role: 'group',
-                    },
-                });
-
-                for (const type of dropdownItems) {
-                    this.#renderToolbarButton(type, subDropGroup);
-                }
-
-                $.append(dropdown, subDropGroup);
-            }
-        } else if ($._isFunction(dropdownContent)) {
-            dropdownContent.call(this, dropdown);
-        }
-
-        $.append(dropGroup, dropdown);
-        $.append(buttonGroup, dropGroup);
-        this.#ownComponent(Dropdown.init(button));
-        this.listen(document, 'keydown.ui.editor', (event) => {
-            if (event.code === 'Escape' && containsNode(dropdown, document.activeElement)) {
-                $.focus(button);
-            }
-        }, { capture: true });
     }
 
     /**
@@ -3895,7 +3818,7 @@ export default class Editor extends BaseComponent {
     #updateTable(td, callback) {
         const table = $.closest(td, 'table')[0];
 
-        if (!table || !containsNode(this.#editor, table) || hasMergedCells(table)) {
+        if (!table || !$.containsNode(this.#editor, table) || hasMergedCells(table)) {
             return;
         }
 
@@ -3908,7 +3831,7 @@ export default class Editor extends BaseComponent {
                 $.remove(table);
             }
 
-            if (containsNode(this.#editor, td)) {
+            if ($.containsNode(this.#editor, td)) {
                 const range = selectNode(td);
 
                 range.collapse(true);

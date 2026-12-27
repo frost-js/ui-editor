@@ -1,5 +1,4 @@
 import $ from '@fr0st/query';
-import { containsNode } from './helpers.js';
 import { isPhrasingContent } from './normalize.js';
 
 const window = $.getWindow();
@@ -88,7 +87,7 @@ export function getSelectedBlocks(root, range, includeInline = false) {
         range.startContainer : range.startContainer.parentElement;
     const item = $.is(anchor, 'li') ? anchor : $.closest(anchor, 'li')[0];
 
-    if (item && containsNode(root, item) && containsNode(item.parentElement, range.endContainer)) {
+    if (item && $.containsNode(root, item) && $.containsNode(item.parentElement, range.endContainer)) {
         return [...item.parentElement.children].filter((node) => $.is(node, 'li') && intersects(range, node));
     }
 
@@ -224,7 +223,7 @@ export function indentSource(value, start, end, outdent) {
  */
 function intersects(range, block) {
     if (range.collapsed) {
-        return containsNode(block, range.startContainer);
+        return $.containsNode(block, range.startContainer);
     }
 
     const start = range.cloneRange();

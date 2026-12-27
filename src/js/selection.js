@@ -1,5 +1,4 @@
 import $ from '@fr0st/query';
-import { containsNode } from './helpers.js';
 
 const window = $.getWindow();
 
@@ -24,7 +23,7 @@ export function getRange(container = null) {
 
     const range = selection.getRangeAt(0);
 
-    return !container || (containsNode(container, range.startContainer) && containsNode(container, range.endContainer)) ? range : null;
+    return !container || ($.containsNode(container, range.startContainer) && $.containsNode(container, range.endContainer)) ? range : null;
 }
 
 /**

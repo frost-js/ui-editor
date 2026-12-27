@@ -34,15 +34,6 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 
 // src/js/helpers.js
 /**
-	* Checks whether a node is the parent itself or one of its descendants.
-	* @param {Node|null|undefined} parent The parent node.
-	* @param {Node|null|undefined} node The node to check.
-	* @returns {boolean} Whether the parent contains the node.
-	*/
-	function containsNode(parent, node) {
-		return Boolean(parent && node) && (_fr0st_query.default.isSame(parent, node) || _fr0st_query.default.hasDescendent(parent, node));
-	}
-	/**
 	* Resolves the default editor shortcuts.
 	* @param {KeyboardEvent} event The key press.
 	* @returns {string|null} The action to invoke, if any.
@@ -131,7 +122,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 	*/
 	function getSelectionData(container) {
 		const { anchorNode, anchorOffset, focusNode, focusOffset } = window$4.getSelection();
-		if (!containsNode(container, anchorNode) || !containsNode(container, focusNode)) return null;
+		if (!_fr0st_query.default.containsNode(container, anchorNode) || !_fr0st_query.default.containsNode(container, focusNode)) return null;
 		return {
 			anchorPath: getPathToNode(anchorNode, container),
 			anchorOffset,
@@ -216,7 +207,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		const selection = window$3.getSelection();
 		if (!selection.rangeCount) return null;
 		const range = selection.getRangeAt(0);
-		return !container || containsNode(container, range.startContainer) && containsNode(container, range.endContainer) ? range : null;
+		return !container || _fr0st_query.default.containsNode(container, range.startContainer) && _fr0st_query.default.containsNode(container, range.endContainer) ? range : null;
 	}
 	/**
 	* Normalizes text nodes while preserving the live range and its direction.
@@ -393,7 +384,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		const elements = _fr0st_query.default.find(mergeSelector, container);
 		const isMarker = (node) => node === markers.start || node === markers.end;
 		for (const element of elements) {
-			if (!containsNode(container, element)) continue;
+			if (!_fr0st_query.default.containsNode(container, element)) continue;
 			const moveMarkers = [];
 			let next = element.nextSibling;
 			while (next && isMarker(next)) {
@@ -429,7 +420,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 	function normalizePhrasing(container) {
 		const elements = _fr0st_query.default.find("h1, h2, h3, h4, h5, h6, p, pre", container);
 		for (const element of elements) {
-			if (!containsNode(container, element)) continue;
+			if (!_fr0st_query.default.containsNode(container, element)) continue;
 			const contents = _fr0st_query.default.contents(element);
 			if (!contents.length) continue;
 			for (const [i, child] of contents.entries()) {
@@ -572,7 +563,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 	function getSelectedBlocks(root, range, includeInline = false) {
 		const anchor = _fr0st_query.default._isElement(range.startContainer) ? range.startContainer : range.startContainer.parentElement;
 		const item = _fr0st_query.default.is(anchor, "li") ? anchor : _fr0st_query.default.closest(anchor, "li")[0];
-		if (item && containsNode(root, item) && containsNode(item.parentElement, range.endContainer)) return [...item.parentElement.children].filter((node) => _fr0st_query.default.is(node, "li") && intersects(range, node));
+		if (item && _fr0st_query.default.containsNode(root, item) && _fr0st_query.default.containsNode(item.parentElement, range.endContainer)) return [...item.parentElement.children].filter((node) => _fr0st_query.default.is(node, "li") && intersects(range, node));
 		const blocks = [];
 		const visit = (parent) => {
 			for (const child of [...parent.children]) {
@@ -664,7 +655,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 	* @returns {boolean} Whether the block contains selected content.
 	*/
 	function intersects(range, block) {
-		if (range.collapsed) return containsNode(block, range.startContainer);
+		if (range.collapsed) return _fr0st_query.default.containsNode(block, range.startContainer);
 		const start = range.cloneRange();
 		const end = range.cloneRange();
 		start.collapse(true);
@@ -1112,6 +1103,61 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 	function resetDragCount() {
 		dragCount = 0;
 		for (const current of editors.values()) current.resetDropTarget();
+	}
+
+// src/js/toolbar.js
+/** @import Editor from './editor.js'; */
+	/**
+	* Renders toolbar groups and nested dropdown groups with the same button factory.
+	* @param {HTMLElement} toolbar The toolbar container.
+	* @param {string[][]} groups The top-level button groups.
+	* @param {Editor} editor The owner for listeners and custom dropdown renderers.
+	* @param {(type: string) => HTMLButtonElement} createButton Creates and registers a button.
+	* @param {(dropdown: Dropdown) => void} ownDropdown Registers a dropdown for disposal.
+	*/
+	function renderToolbarGroups(toolbar, groups, editor, createButton, ownDropdown) {
+		const { classes, plugins } = editor.constructor;
+		const document = toolbar.ownerDocument;
+		const renderGroups = (parent, groups, nested = false) => {
+			for (const items of groups) {
+				const group = _fr0st_query.default.create("div", {
+					class: classes.btnGroup,
+					attributes: nested ? { role: "group" } : {}
+				});
+				for (const type of items) {
+					const button = createButton(type);
+					const data = plugins[type];
+					if (!("dropdown" in data)) {
+						_fr0st_query.default.append(group, button);
+						continue;
+					}
+					const wrapper = _fr0st_query.default.create("div", {
+						class: classes.dropdownGroup,
+						attributes: { role: "group" }
+					});
+					_fr0st_query.default.addClass(button, classes.dropdownToggle);
+					_fr0st_query.default.setDataset(button, { uiToggle: "dropdown" });
+					_fr0st_query.default.setAttribute(button, {
+						"aria-haspopup": true,
+						"aria-expanded": false
+					});
+					_fr0st_query.default.append(wrapper, button);
+					const dropdown = _fr0st_query.default.create("div", { class: classes.dropdown });
+					if (_fr0st_query.default._isArray(data.dropdown)) {
+						_fr0st_query.default.addClass(dropdown, classes.dropdownButtons);
+						renderGroups(dropdown, data.dropdown, true);
+					} else if (_fr0st_query.default._isFunction(data.dropdown)) data.dropdown.call(editor, dropdown);
+					_fr0st_query.default.append(wrapper, dropdown);
+					_fr0st_query.default.append(group, wrapper);
+					ownDropdown(_fr0st_ui.Dropdown.init(button));
+					editor.listen(document, "keydown.ui.editor", (event) => {
+						if (event.code === "Escape" && _fr0st_query.default.containsNode(dropdown, document.activeElement)) _fr0st_query.default.focus(button);
+					}, { capture: true });
+				}
+				_fr0st_query.default.append(parent, group);
+			}
+		};
+		renderGroups(toolbar, groups);
 	}
 
 // src/js/values.js
@@ -2038,7 +2084,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			if (!this.node) return;
 			const node = this.node;
 			const active = document.activeElement;
-			const restoreFocus = containsNode(this.#container, active) || containsNode(this.#modal, active) || containsNode(this.#fullScreen, active);
+			const restoreFocus = _fr0st_query.default.containsNode(this.#container, active) || _fr0st_query.default.containsNode(this.#modal, active) || _fr0st_query.default.containsNode(this.#fullScreen, active);
 			removeEditor(this);
 			this.#observer?.disconnect();
 			this.#observer = null;
@@ -2187,7 +2233,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				image.onerror = null;
 			};
 			image.onload = () => {
-				if (this.node && containsNode(this.#editor, newImg)) {
+				if (this.node && _fr0st_query.default.containsNode(this.#editor, newImg)) {
 					const maxWidth = _fr0st_query.default.width(this.#editor, { boxSize: _fr0st_query.default.CONTENT_BOX });
 					_fr0st_query.default.setStyle(newImg, { width: `${Math.min(image.width, maxWidth)}px` });
 				}
@@ -2825,7 +2871,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				this.#highlightImage(this.#currentNode);
 			};
 			const upEvent = () => {
-				if (this.#currentNode?.isConnected && containsNode(this.#editor, this.#currentNode)) selectNode(this.#currentNode).collapse(false);
+				if (this.#currentNode?.isConnected && _fr0st_query.default.containsNode(this.#editor, this.#currentNode)) selectNode(this.#currentNode).collapse(false);
 				this.#updateValue();
 				this.#observe();
 			};
@@ -2882,7 +2928,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				},
 				removePopover: () => this.#removePopover(),
 				selectionChange: (range) => {
-					if (!range || !containsNode(this.#editor, range.startContainer) || !containsNode(this.#editor, range.endContainer)) {
+					if (!range || !_fr0st_query.default.containsNode(this.#editor, range.startContainer) || !_fr0st_query.default.containsNode(this.#editor, range.endContainer)) {
 						this.#removePopover();
 						return;
 					}
@@ -2944,7 +2990,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				event.preventDefault();
 				event.stopPropagation();
 				if (_fr0st_query.default.is(this.node, ":disabled") || _fr0st_query.default.getProperty(this.node, "readOnly") && !["source", "fullScreen"].includes(action) || _fr0st_query.default.is(event.currentTarget, "[aria-disabled=\"true\"]")) return;
-				if (this.#lastRange && containsNode(this.#editor, this.#lastRange.startContainer) && containsNode(this.#editor, this.#lastRange.endContainer)) selectRange(this.#lastRange);
+				if (this.#lastRange && _fr0st_query.default.containsNode(this.#editor, this.#lastRange.startContainer) && _fr0st_query.default.containsNode(this.#editor, this.#lastRange.endContainer)) selectRange(this.#lastRange);
 				this.constructor.plugins[action].action.call(this);
 			}, { delegate: "[data-ui-action]" });
 			this.listen(this.#toolbar, "click.ui.editor", (event) => {
@@ -3004,7 +3050,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			_fr0st_query.default.focus(this.#editor);
 			if (!this.node) return;
 			if (current) selectRange(current, backward);
-			else if (saved && containsNode(this.#editor, saved.startContainer) && containsNode(this.#editor, saved.endContainer)) selectRange(saved);
+			else if (saved && _fr0st_query.default.containsNode(this.#editor, saved.startContainer) && _fr0st_query.default.containsNode(this.#editor, saved.endContainer)) selectRange(saved);
 			else {
 				const range = _fr0st_query.default.createRange();
 				let target = this.#editor;
@@ -3138,7 +3184,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				normalizeContent(this.#editor);
 			} finally {
 				this.#observe();
-				if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !containsNode(this.#editor, active) && document.activeElement !== active) active.focus({ preventScroll: true });
+				if (active instanceof window.HTMLElement && active !== document.body && active.isConnected && !_fr0st_query.default.containsNode(this.#editor, active) && document.activeElement !== active) active.focus({ preventScroll: true });
 			}
 		}
 		/**
@@ -3233,7 +3279,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				return;
 			}
 			const range = getRange(this.#editor);
-			if (this.#currentNode && range && (!range.collapsed && range.intersectsNode(this.#currentNode) || containsNode(this.#currentNode, baseNode))) return;
+			if (this.#currentNode && range && (!range.collapsed && range.intersectsNode(this.#currentNode) || _fr0st_query.default.containsNode(this.#currentNode, baseNode))) return;
 			const currentNode = _fr0st_query.default.is(baseNode, "a") ? baseNode : _fr0st_query.default.closest(baseNode, "a", this.#editor).shift();
 			if (!currentNode) {
 				this.#removePopover();
@@ -3311,7 +3357,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				position: "start",
 				minContact: 0,
 				afterUpdate: (_, anchor) => {
-					if (containsNode(this.#editor, anchor)) {
+					if (_fr0st_query.default.containsNode(this.#editor, anchor)) {
 						if (originalPlacement === null) _fr0st_query.default.removeAttribute(anchor, "data-ui-placement");
 						else _fr0st_query.default.setAttribute(anchor, "data-ui-placement", originalPlacement);
 					}
@@ -3654,71 +3700,23 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 					"aria-label": this.constructor.lang.toolbar
 				}
 			});
-			for (const buttons of this.#toolbarButtons) {
-				const buttonGroup = _fr0st_query.default.create("div", { class: this.constructor.classes.btnGroup });
-				for (const type of buttons) this.#renderToolbarButton(type, buttonGroup);
-				_fr0st_query.default.append(this.#toolbar, buttonGroup);
-			}
+			renderToolbarGroups(this.#toolbar, this.#toolbarButtons, this, (type) => {
+				const data = this.constructor.plugins[type];
+				const button = this.#renderButton({
+					icon: type,
+					title: this.constructor.lang.plugins[type],
+					...data
+				});
+				this.#buttons.push({
+					button,
+					data,
+					type
+				});
+				this.#setToolbarData(button, data, type);
+				return button;
+			}, (dropdown) => this.#ownComponent(dropdown));
 			_fr0st_query.default.append(header, this.#toolbar);
 			_fr0st_query.default.append(this.#container, header);
-		}
-		/**
-		* Renders a toolbar button.
-		* @param {string} type The button type.
-		* @param {HTMLElement} parent The parent element.
-		*/
-		#renderToolbarButton(type, parent) {
-			const data = this.constructor.plugins[type];
-			const button = this.#renderButton({
-				icon: type,
-				title: this.constructor.lang.plugins[type],
-				...data
-			});
-			this.#buttons.push({
-				button,
-				data,
-				type
-			});
-			this.#setToolbarData(button, data, type);
-			if ("dropdown" in data) this.#renderToolbarDropdown(parent, button, data.dropdown);
-			else _fr0st_query.default.append(parent, button);
-		}
-		/**
-		* Renders a toolbar dropdown.
-		* @param {HTMLElement} buttonGroup The button group element.
-		* @param {HTMLElement} button The button element.
-		* @param {string[][]|EditorDropdownCallback} dropdownContent The toolbar groups or dropdown renderer.
-		*/
-		#renderToolbarDropdown(buttonGroup, button, dropdownContent) {
-			const dropGroup = _fr0st_query.default.create("div", {
-				class: this.constructor.classes.dropdownGroup,
-				attributes: { role: "group" }
-			});
-			_fr0st_query.default.addClass(button, this.constructor.classes.dropdownToggle);
-			_fr0st_query.default.setDataset(button, { uiToggle: "dropdown" });
-			_fr0st_query.default.setAttribute(button, {
-				"aria-haspopup": true,
-				"aria-expanded": false
-			});
-			_fr0st_query.default.append(dropGroup, button);
-			const dropdown = _fr0st_query.default.create("div", { class: this.constructor.classes.dropdown });
-			if (_fr0st_query.default._isArray(dropdownContent)) {
-				_fr0st_query.default.addClass(dropdown, this.constructor.classes.dropdownButtons);
-				for (const dropdownItems of dropdownContent) {
-					const subDropGroup = _fr0st_query.default.create("div", {
-						class: this.constructor.classes.btnGroup,
-						attributes: { role: "group" }
-					});
-					for (const type of dropdownItems) this.#renderToolbarButton(type, subDropGroup);
-					_fr0st_query.default.append(dropdown, subDropGroup);
-				}
-			} else if (_fr0st_query.default._isFunction(dropdownContent)) dropdownContent.call(this, dropdown);
-			_fr0st_query.default.append(dropGroup, dropdown);
-			_fr0st_query.default.append(buttonGroup, dropGroup);
-			this.#ownComponent(_fr0st_ui.Dropdown.init(button));
-			this.listen(document, "keydown.ui.editor", (event) => {
-				if (event.code === "Escape" && containsNode(dropdown, document.activeElement)) _fr0st_query.default.focus(button);
-			}, { capture: true });
 		}
 		/**
 		* Resets the drop text.
@@ -4072,12 +4070,12 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		*/
 		#updateTable(td, callback) {
 			const table = _fr0st_query.default.closest(td, "table")[0];
-			if (!table || !containsNode(this.#editor, table) || hasMergedCells(table)) return;
+			if (!table || !_fr0st_query.default.containsNode(this.#editor, table) || hasMergedCells(table)) return;
 			this.#observe(false);
 			try {
 				callback(td, _fr0st_query.default.closest(td, "tr")[0], table);
 				if (!_fr0st_query.default.find("th, td", table).length) _fr0st_query.default.remove(table);
-				if (containsNode(this.#editor, td)) selectNode(td).collapse(true);
+				if (_fr0st_query.default.containsNode(this.#editor, td)) selectNode(td).collapse(true);
 				this.#normalize();
 				this.#checkEmpty();
 				this.#updateValue();

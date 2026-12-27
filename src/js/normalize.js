@@ -1,7 +1,6 @@
 /** @import { EditorSelectionMarkers } from './selection.js'; */
 
 import $ from '@fr0st/query';
-import { containsNode } from './helpers.js';
 import { normalizeText, restoreSelection, saveSelection } from './selection.js';
 
 const transparent = 'rgba(0, 0, 0, 0)';
@@ -36,7 +35,7 @@ export function joinAdjacentNodes(container, markers) {
     const isMarker = (node) => node === markers.start || node === markers.end;
 
     for (const element of elements) {
-        if (!containsNode(container, element)) {
+        if (!$.containsNode(container, element)) {
             continue;
         }
 
@@ -85,7 +84,7 @@ export function normalizePhrasing(container) {
     const elements = $.find('h1, h2, h3, h4, h5, h6, p, pre', container);
 
     for (const element of elements) {
-        if (!containsNode(container, element)) {
+        if (!$.containsNode(container, element)) {
             continue;
         }
 
