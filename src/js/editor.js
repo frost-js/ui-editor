@@ -2019,9 +2019,18 @@ export default class Editor extends BaseComponent {
         observer.observe(this.node, {
             attributes: true,
             attributeFilter: [
-                'disabled', 'readonly', 'required', 'tabindex', 'class',
-                'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-errormessage', 'aria-invalid',
-                'dir', 'lang',
+                'disabled',
+                'readonly',
+                'required',
+                'tabindex',
+                'class',
+                'aria-label',
+                'aria-labelledby',
+                'aria-describedby',
+                'aria-errormessage',
+                'aria-invalid',
+                'dir',
+                'lang',
             ],
         });
 
