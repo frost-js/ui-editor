@@ -10,6 +10,7 @@ import { createCheckbox, createFileInput, createInput, createModal } from './mod
 import { normalizeContent } from './normalize.js';
 import { getRange, restoreSelection, saveSelection, selectNode, selectRange } from './selection.js';
 import { addEditor, removeEditor, resetDragCount } from './shared-events.js';
+import { renderTableDropdown } from './table-dropdown.js';
 import { renderToolbarGroups } from './toolbar.js';
 import { buttons, colors, fonts, fontSizes, styles } from './values.js';
 
@@ -575,7 +576,7 @@ export default class Editor extends BaseComponent {
         },
         table: {
             dropdown(dropdown) {
-                this.#tableDropdown(dropdown);
+                renderTableDropdown(this, dropdown);
             },
         },
         underline: {
@@ -1688,7 +1689,7 @@ export default class Editor extends BaseComponent {
     }
 
     /**
-     * Attaches events for the Editor.
+     * Coordinates Escape, Tab and focus changes across the editing surfaces.
      */
     #events() {
         this.#eventsForm();
@@ -1734,7 +1735,7 @@ export default class Editor extends BaseComponent {
     }
 
     /**
-     * Attaches drop events.
+     * Handles dropped files without letting the browser navigate away from the document.
      */
     #eventsDrop() {
         this.listen(this.#editor, 'dragstart.ui.editor', (event) => {
@@ -1771,7 +1772,7 @@ export default class Editor extends BaseComponent {
     }
 
     /**
-     * Attaches editor events.
+     * Tracks rich-text edits, selection and keyboard commands.
      */
     #eventsEditor() {
         this.listen(this.#editor, 'paste.ui.editor', (event) => {
@@ -2001,23 +2002,13 @@ export default class Editor extends BaseComponent {
             }
         });
 
-        const timers = new Set();
-
         this.listen(this.node.ownerDocument, 'reset.ui.editor', (event) => {
-            if (event.target !== this.node.form) {
-                return;
-            }
-
-            const timer = window.setTimeout(() => {
-                timers.delete(timer);
-
-                if (this.node && !event.defaultPrevented) {
+            if (event.target === this.node.form) {
+                this.afterFormReset(event, () => {
                     this.#removePopover();
                     this.#loadValue(true);
-                }
-            }, 0);
-
-            timers.add(timer);
+                });
+            }
         });
 
         const observer = new window.MutationObserver(() => {
@@ -2042,10 +2033,6 @@ export default class Editor extends BaseComponent {
 
         this.onDispose(() => {
             observer.disconnect();
-
-            for (const timer of timers) {
-                window.clearTimeout(timer);
-            }
 
             for (const [label, id] of generated) {
                 if ($.getAttribute(label, 'id') === id) {
@@ -2209,7 +2196,7 @@ export default class Editor extends BaseComponent {
     }
 
     /**
-     * Attaches source events.
+     * Keeps the source view, line numbers and editing history in sync.
      */
     #eventsSource() {
         this.listen(this.#source, 'focus.ui.editor', () => $.triggerEvent(this.node, 'focus.ui.editor'));
@@ -2265,7 +2252,7 @@ export default class Editor extends BaseComponent {
     }
 
     /**
-     * Attaches toolbar events.
+     * Dispatches commands from toolbar controls without losing the editing selection.
      */
     #eventsToolbar() {
         this.listen(this.#toolbar, 'click.ui.editor', (event) => {
@@ -3277,7 +3264,7 @@ export default class Editor extends BaseComponent {
     }
 
     /**
-     * Renders the toolbar.
+     * Registers each button with its plugin metadata for command and state updates.
      */
     #renderToolbar() {
         const header = $.create('div', {
@@ -3313,7 +3300,7 @@ export default class Editor extends BaseComponent {
     }
 
     /**
-     * Resets the drop text.
+     * Clears the hover state and restores the idle drop prompt.
      */
     #resetDropText() {
         $.removeClass(this.#dropText, this.constructor.classes.dropHover);
@@ -3686,128 +3673,6 @@ export default class Editor extends BaseComponent {
 
             $.append(dropdown, button);
         }
-    }
-
-    /**
-     * Renders a table dropdown.
-     * @param {HTMLElement} dropdown The dropdown.
-     */
-    #tableDropdown(dropdown) {
-        const container = $.create('div');
-
-        for (let i = 0; i < 10; i++) {
-            const row = $.create('div', {
-                class: this.constructor.classes.tableRow,
-            });
-
-            $.append(container, row);
-
-            for (let j = 0; j < 10; j++) {
-                const cell = $.create('div', {
-                    class: this.constructor.classes.tableCell,
-                });
-
-                $.append(row, cell);
-
-                if (i > 4 || j > 4) {
-                    $.hide(cell);
-                }
-
-                const link = $.create('button', {
-                    class: this.constructor.classes.tableLink,
-                    attributes: {
-                        'type': 'button',
-                        'aria-label': this.constructor.lang.dropdowns.tableSize
-                            .replace('{rows}', String(i + 1))
-                            .replace('{columns}', String(j + 1)),
-                    },
-                    dataset: {
-                        uiColumn: j,
-                        uiRow: i,
-                    },
-                });
-
-                $.append(cell, link);
-            }
-        }
-
-        const info = $.create('span', {
-            class: this.constructor.classes.tableInfo,
-        });
-
-        $.addClass(dropdown, this.constructor.classes.tableDropdown);
-        $.append(dropdown, container);
-        $.append(dropdown, info);
-
-        this.listen(container, 'click.ui.editor', (event) => {
-            const cols = $.getDataset(event.currentTarget, 'uiColumn');
-            const rows = $.getDataset(event.currentTarget, 'uiRow');
-
-            const container = $.create('div');
-
-            const table = $.create('table', {
-                class: this.constructor.classes.table,
-            });
-
-            const tbody = $.create('tbody');
-
-            for (let i = 0; i <= rows; i++) {
-                const tr = $.create('tr');
-
-                for (let j = 0; j <= cols; j++) {
-                    const td = $.create('td', {
-                        html: '<br>',
-                    });
-
-                    $.append(tr, td);
-                }
-
-                $.append(tbody, tr);
-            }
-
-            $.append(table, tbody);
-
-            $.append(container, table);
-
-            const br = $.create('br');
-
-            $.append(container, br);
-
-            const html = $.getHtml(container);
-
-            this.insertHtml(html);
-        }, { delegate: 'button' });
-
-        this.listen(container, 'mouseover.ui.editor focusin.ui.editor', (event) => {
-            const targetCol = $.getDataset(event.currentTarget, 'uiColumn');
-            const targetRow = $.getDataset(event.currentTarget, 'uiRow');
-
-            const colMin = Math.max(targetCol + 1, 4);
-            const rowMin = Math.max(targetRow + 1, 4);
-
-            const links = $.find('button', container);
-
-            for (const element of links) {
-                const col = $.getDataset(element, 'uiColumn');
-                const row = $.getDataset(element, 'uiRow');
-
-                if (col <= targetCol && row <= targetRow) {
-                    $.addClass(element, this.constructor.classes.tableHover);
-                } else {
-                    $.removeClass(element, this.constructor.classes.tableHover);
-                }
-
-                const parent = $.parent(element);
-
-                if (col <= colMin && row <= rowMin) {
-                    $.show(parent);
-                } else {
-                    $.hide(parent);
-                }
-            }
-
-            $.setText(info, `${targetCol + 1} x ${targetRow + 1}`);
-        }, { delegate: 'button' });
     }
 
     /**

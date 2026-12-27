@@ -1105,6 +1105,76 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		for (const current of editors.values()) current.resetDropTarget();
 	}
 
+// src/js/table-dropdown.js
+/** @import Editor from './editor.js'; */
+	/**
+	* Builds the table size picker and inserts the chosen table into the editor.
+	* @param {Editor} editor The owner of the toolbar.
+	* @param {HTMLElement} dropdown The dropdown.
+	*/
+	function renderTableDropdown(editor, dropdown) {
+		const { classes } = editor.constructor;
+		const container = _fr0st_query.default.create("div");
+		for (let i = 0; i < 10; i++) {
+			const row = _fr0st_query.default.create("div", { class: classes.tableRow });
+			_fr0st_query.default.append(container, row);
+			for (let j = 0; j < 10; j++) {
+				const cell = _fr0st_query.default.create("div", { class: classes.tableCell });
+				_fr0st_query.default.append(row, cell);
+				if (i > 4 || j > 4) _fr0st_query.default.hide(cell);
+				const link = _fr0st_query.default.create("button", {
+					class: classes.tableLink,
+					attributes: {
+						"type": "button",
+						"aria-label": editor.constructor.lang.dropdowns.tableSize.replace("{rows}", String(i + 1)).replace("{columns}", String(j + 1))
+					},
+					dataset: {
+						uiColumn: j,
+						uiRow: i
+					}
+				});
+				_fr0st_query.default.append(cell, link);
+			}
+		}
+		const info = _fr0st_query.default.create("span", { class: classes.tableInfo });
+		_fr0st_query.default.addClass(dropdown, classes.tableDropdown);
+		_fr0st_query.default.append(dropdown, container);
+		_fr0st_query.default.append(dropdown, info);
+		editor.listen(container, "click.ui.editor", (event) => {
+			const cols = _fr0st_query.default.getDataset(event.currentTarget, "uiColumn");
+			const rows = _fr0st_query.default.getDataset(event.currentTarget, "uiRow");
+			const table = _fr0st_query.default.create("table", { class: classes.table });
+			const tbody = _fr0st_query.default.create("tbody");
+			for (let i = 0; i <= rows; i++) {
+				const tr = _fr0st_query.default.create("tr");
+				for (let j = 0; j <= cols; j++) {
+					const td = _fr0st_query.default.create("td", { html: "<br>" });
+					_fr0st_query.default.append(tr, td);
+				}
+				_fr0st_query.default.append(tbody, tr);
+			}
+			_fr0st_query.default.append(table, tbody);
+			editor.insertHtml(`${_fr0st_query.default.getProperty(table, "outerHTML")}<br>`);
+		}, { delegate: "button" });
+		editor.listen(container, "mouseover.ui.editor focusin.ui.editor", (event) => {
+			const targetCol = _fr0st_query.default.getDataset(event.currentTarget, "uiColumn");
+			const targetRow = _fr0st_query.default.getDataset(event.currentTarget, "uiRow");
+			const colMin = Math.max(targetCol + 1, 4);
+			const rowMin = Math.max(targetRow + 1, 4);
+			const links = _fr0st_query.default.find("button", container);
+			for (const element of links) {
+				const col = _fr0st_query.default.getDataset(element, "uiColumn");
+				const row = _fr0st_query.default.getDataset(element, "uiRow");
+				if (col <= targetCol && row <= targetRow) _fr0st_query.default.addClass(element, classes.tableHover);
+				else _fr0st_query.default.removeClass(element, classes.tableHover);
+				const parent = _fr0st_query.default.parent(element);
+				if (col <= colMin && row <= rowMin) _fr0st_query.default.show(parent);
+				else _fr0st_query.default.hide(parent);
+			}
+			_fr0st_query.default.setText(info, `${targetCol + 1} x ${targetRow + 1}`);
+		}, { delegate: "button" });
+	}
+
 // src/js/toolbar.js
 /** @import Editor from './editor.js'; */
 	/**
@@ -1118,6 +1188,12 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 	function renderToolbarGroups(toolbar, groups, editor, createButton, ownDropdown) {
 		const { classes, plugins } = editor.constructor;
 		const document = toolbar.ownerDocument;
+		const toggles = /* @__PURE__ */ new WeakMap();
+		editor.listen(document, "keydown.ui.editor", (event) => {
+			if (event.code !== "Escape" || !_fr0st_query.default.containsNode(toolbar, document.activeElement)) return;
+			const [menu] = _fr0st_query.default.closest(document.activeElement, (node) => toggles.has(node), toolbar);
+			if (menu) _fr0st_query.default.focus(toggles.get(menu));
+		}, { capture: true });
 		const renderGroups = (parent, groups, nested = false) => {
 			for (const items of groups) {
 				const group = _fr0st_query.default.create("div", {
@@ -1150,9 +1226,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 					_fr0st_query.default.append(wrapper, dropdown);
 					_fr0st_query.default.append(group, wrapper);
 					ownDropdown(_fr0st_ui.Dropdown.init(button));
-					editor.listen(document, "keydown.ui.editor", (event) => {
-						if (event.code === "Escape" && _fr0st_query.default.containsNode(dropdown, document.activeElement)) _fr0st_query.default.focus(button);
-					}, { capture: true });
+					toggles.set(dropdown, button);
 				}
 				_fr0st_query.default.append(parent, group);
 			}
@@ -1785,7 +1859,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			subscript: { command: "subscript" },
 			superscript: { command: "superscript" },
 			table: { dropdown(dropdown) {
-				this.#tableDropdown(dropdown);
+				renderTableDropdown(this, dropdown);
 			} },
 			underline: { command: "underline" },
 			undo: {
@@ -2597,7 +2671,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			});
 		}
 		/**
-		* Attaches events for the Editor.
+		* Coordinates Escape, Tab and focus changes across the editing surfaces.
 		*/
 		#events() {
 			this.#eventsForm();
@@ -2631,7 +2705,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			if (this.options.resizable) this.#eventsResize();
 		}
 		/**
-		* Attaches drop events.
+		* Handles dropped files without letting the browser navigate away from the document.
 		*/
 		#eventsDrop() {
 			this.listen(this.#editor, "dragstart.ui.editor", (event) => {
@@ -2659,7 +2733,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			});
 		}
 		/**
-		* Attaches editor events.
+		* Tracks rich-text edits, selection and keyboard commands.
 		*/
 		#eventsEditor() {
 			this.listen(this.#editor, "paste.ui.editor", (event) => {
@@ -2798,17 +2872,11 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			this.listen(this.node, "input.ui.editor change.ui.editor", (event) => {
 				if (!event.skipUpdate) this.#loadValue();
 			});
-			const timers = /* @__PURE__ */ new Set();
 			this.listen(this.node.ownerDocument, "reset.ui.editor", (event) => {
-				if (event.target !== this.node.form) return;
-				const timer = window.setTimeout(() => {
-					timers.delete(timer);
-					if (this.node && !event.defaultPrevented) {
-						this.#removePopover();
-						this.#loadValue(true);
-					}
-				}, 0);
-				timers.add(timer);
+				if (event.target === this.node.form) this.afterFormReset(event, () => {
+					this.#removePopover();
+					this.#loadValue(true);
+				});
 			});
 			const observer = new window.MutationObserver(() => {
 				if (this.node) {
@@ -2839,7 +2907,6 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			});
 			this.onDispose(() => {
 				observer.disconnect();
-				for (const timer of timers) window.clearTimeout(timer);
 				for (const [label, id] of generated) if (_fr0st_query.default.getAttribute(label, "id") === id) _fr0st_query.default.removeAttribute(label, "id");
 			});
 		}
@@ -2943,7 +3010,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			});
 		}
 		/**
-		* Attaches source events.
+		* Keeps the source view, line numbers and editing history in sync.
 		*/
 		#eventsSource() {
 			this.listen(this.#source, "focus.ui.editor", () => _fr0st_query.default.triggerEvent(this.node, "focus.ui.editor"));
@@ -2981,7 +3048,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			}));
 		}
 		/**
-		* Attaches toolbar events.
+		* Dispatches commands from toolbar controls without losing the editing selection.
 		*/
 		#eventsToolbar() {
 			this.listen(this.#toolbar, "click.ui.editor", (event) => {
@@ -3689,7 +3756,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			_fr0st_query.default.append(this.#editorBody, this.#sourceOuter);
 		}
 		/**
-		* Renders the toolbar.
+		* Registers each button with its plugin metadata for command and state updates.
 		*/
 		#renderToolbar() {
 			const header = _fr0st_query.default.create("div", { class: this.constructor.classes.toolbar });
@@ -3719,7 +3786,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			_fr0st_query.default.append(this.#container, header);
 		}
 		/**
-		* Resets the drop text.
+		* Clears the hover state and restores the idle drop prompt.
 		*/
 		#resetDropText() {
 			_fr0st_query.default.removeClass(this.#dropText, this.constructor.classes.dropHover);
@@ -3992,76 +4059,6 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 				this.#setToolbarData(button, data);
 				_fr0st_query.default.append(dropdown, button);
 			}
-		}
-		/**
-		* Renders a table dropdown.
-		* @param {HTMLElement} dropdown The dropdown.
-		*/
-		#tableDropdown(dropdown) {
-			const container = _fr0st_query.default.create("div");
-			for (let i = 0; i < 10; i++) {
-				const row = _fr0st_query.default.create("div", { class: this.constructor.classes.tableRow });
-				_fr0st_query.default.append(container, row);
-				for (let j = 0; j < 10; j++) {
-					const cell = _fr0st_query.default.create("div", { class: this.constructor.classes.tableCell });
-					_fr0st_query.default.append(row, cell);
-					if (i > 4 || j > 4) _fr0st_query.default.hide(cell);
-					const link = _fr0st_query.default.create("button", {
-						class: this.constructor.classes.tableLink,
-						attributes: {
-							"type": "button",
-							"aria-label": this.constructor.lang.dropdowns.tableSize.replace("{rows}", String(i + 1)).replace("{columns}", String(j + 1))
-						},
-						dataset: {
-							uiColumn: j,
-							uiRow: i
-						}
-					});
-					_fr0st_query.default.append(cell, link);
-				}
-			}
-			const info = _fr0st_query.default.create("span", { class: this.constructor.classes.tableInfo });
-			_fr0st_query.default.addClass(dropdown, this.constructor.classes.tableDropdown);
-			_fr0st_query.default.append(dropdown, container);
-			_fr0st_query.default.append(dropdown, info);
-			this.listen(container, "click.ui.editor", (event) => {
-				const cols = _fr0st_query.default.getDataset(event.currentTarget, "uiColumn");
-				const rows = _fr0st_query.default.getDataset(event.currentTarget, "uiRow");
-				const container = _fr0st_query.default.create("div");
-				const table = _fr0st_query.default.create("table", { class: this.constructor.classes.table });
-				const tbody = _fr0st_query.default.create("tbody");
-				for (let i = 0; i <= rows; i++) {
-					const tr = _fr0st_query.default.create("tr");
-					for (let j = 0; j <= cols; j++) {
-						const td = _fr0st_query.default.create("td", { html: "<br>" });
-						_fr0st_query.default.append(tr, td);
-					}
-					_fr0st_query.default.append(tbody, tr);
-				}
-				_fr0st_query.default.append(table, tbody);
-				_fr0st_query.default.append(container, table);
-				const br = _fr0st_query.default.create("br");
-				_fr0st_query.default.append(container, br);
-				const html = _fr0st_query.default.getHtml(container);
-				this.insertHtml(html);
-			}, { delegate: "button" });
-			this.listen(container, "mouseover.ui.editor focusin.ui.editor", (event) => {
-				const targetCol = _fr0st_query.default.getDataset(event.currentTarget, "uiColumn");
-				const targetRow = _fr0st_query.default.getDataset(event.currentTarget, "uiRow");
-				const colMin = Math.max(targetCol + 1, 4);
-				const rowMin = Math.max(targetRow + 1, 4);
-				const links = _fr0st_query.default.find("button", container);
-				for (const element of links) {
-					const col = _fr0st_query.default.getDataset(element, "uiColumn");
-					const row = _fr0st_query.default.getDataset(element, "uiRow");
-					if (col <= targetCol && row <= targetRow) _fr0st_query.default.addClass(element, this.constructor.classes.tableHover);
-					else _fr0st_query.default.removeClass(element, this.constructor.classes.tableHover);
-					const parent = _fr0st_query.default.parent(element);
-					if (col <= colMin && row <= rowMin) _fr0st_query.default.show(parent);
-					else _fr0st_query.default.hide(parent);
-				}
-				_fr0st_query.default.setText(info, `${targetCol + 1} x ${targetRow + 1}`);
-			}, { delegate: "button" });
 		}
 		/**
 		* Updates a table element.

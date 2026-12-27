@@ -14,6 +14,19 @@ import { Dropdown } from '@fr0st/ui';
 export function renderToolbarGroups(toolbar, groups, editor, createButton, ownDropdown) {
     const { classes, plugins } = editor.constructor;
     const document = toolbar.ownerDocument;
+    const toggles = new WeakMap();
+
+    // Dropdown handles Escape during document capture, before it reaches the toolbar.
+    editor.listen(document, 'keydown.ui.editor', (event) => {
+        if (event.code !== 'Escape' || !$.containsNode(toolbar, document.activeElement)) {
+            return;
+        }
+
+        const [menu] = $.closest(document.activeElement, (node) => toggles.has(node), toolbar);
+        if (menu) {
+            $.focus(toggles.get(menu));
+        }
+    }, { capture: true });
 
     const renderGroups = (parent, groups, nested = false) => {
         for (const items of groups) {
@@ -50,11 +63,7 @@ export function renderToolbarGroups(toolbar, groups, editor, createButton, ownDr
                 $.append(wrapper, dropdown);
                 $.append(group, wrapper);
                 ownDropdown(Dropdown.init(button));
-                editor.listen(document, 'keydown.ui.editor', (event) => {
-                    if (event.code === 'Escape' && $.containsNode(dropdown, document.activeElement)) {
-                        $.focus(button);
-                    }
-                }, { capture: true });
+                toggles.set(dropdown, button);
             }
 
             $.append(parent, group);

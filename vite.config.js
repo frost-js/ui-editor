@@ -1,7 +1,13 @@
 import { defineConfig } from 'vite';
 
+const globals = {
+    '@fr0st/query': 'fQuery',
+    '@fr0st/ui': 'UI',
+};
+
 export default defineConfig(({ mode }) => {
     const isUmd = mode === 'umd';
+    const filename = isUmd ? 'frost-ui-editor' : 'frost-ui-editor.esm';
 
     return {
         build: {
@@ -11,47 +17,14 @@ export default defineConfig(({ mode }) => {
                 name: 'UI',
             },
             minify: false,
-            outDir: 'dist',
             rolldownOptions: {
-                external: [
-                    '@fr0st/query',
-                    '@fr0st/ui',
-                ],
-                output: isUmd ? [
-                    {
-                        entryFileNames: 'frost-ui-editor.js',
-                        extend: true,
-                        format: 'umd',
-                        globals: {
-                            '@fr0st/query': 'fQuery',
-                            '@fr0st/ui': 'UI',
-                        },
-                        minify: false,
-                        name: 'UI',
-                    },
-                    {
-                        entryFileNames: 'frost-ui-editor.min.js',
-                        extend: true,
-                        format: 'umd',
-                        globals: {
-                            '@fr0st/query': 'fQuery',
-                            '@fr0st/ui': 'UI',
-                        },
-                        minify: true,
-                        name: 'UI',
-                    },
-                ] : [
-                    {
-                        entryFileNames: 'frost-ui-editor.esm.js',
-                        format: 'es',
-                        minify: false,
-                    },
-                    {
-                        entryFileNames: 'frost-ui-editor.esm.min.js',
-                        format: 'es',
-                        minify: true,
-                    },
-                ],
+                external: Object.keys(globals),
+                output: [false, true].map((minify) => ({
+                    entryFileNames: `${filename}${minify ? '.min' : ''}.js`,
+                    format: isUmd ? 'umd' : 'es',
+                    minify,
+                    ...(isUmd && { extend: true, globals, name: 'UI' }),
+                })),
             },
             sourcemap: true,
             target: 'baseline-widely-available',
