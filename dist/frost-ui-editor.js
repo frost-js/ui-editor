@@ -2872,8 +2872,8 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			this.listen(this.node, "input.ui.editor change.ui.editor", (event) => {
 				if (!event.skipUpdate) this.#loadValue();
 			});
-			this.listen(this.node.ownerDocument, "reset.ui.editor", (event) => {
-				if (event.target === this.node.form) this.afterFormReset(event, () => {
+			this.listenFormReset((event) => {
+				this.afterFormReset(event, () => {
 					this.#removePopover();
 					this.#loadValue(true);
 				});

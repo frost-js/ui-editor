@@ -2002,13 +2002,11 @@ export default class Editor extends BaseComponent {
             }
         });
 
-        this.listen(this.node.ownerDocument, 'reset.ui.editor', (event) => {
-            if (event.target === this.node.form) {
-                this.afterFormReset(event, () => {
-                    this.#removePopover();
-                    this.#loadValue(true);
-                });
-            }
+        this.listenFormReset((event) => {
+            this.afterFormReset(event, () => {
+                this.#removePopover();
+                this.#loadValue(true);
+            });
         });
 
         const observer = new window.MutationObserver(() => {
