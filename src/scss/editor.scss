@@ -12,6 +12,17 @@
     }
 }
 
+.editor-panel > .card-header {
+    container: editor-toolbar / inline-size;
+}
+
+@container editor-toolbar (inline-size < 24rem) {
+    .btn-toolbar > .btn-group {
+        flex-wrap: wrap;
+        min-inline-size: 0;
+    }
+}
+
 .editor-container,
 .editor-scroll,
 .editor-source,

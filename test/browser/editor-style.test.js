@@ -56,6 +56,22 @@ test.describe('Editor styles', () => {
         }
     });
 
+    test('wraps a long toolbar group inside a narrow panel', async ({ page }) => {
+        await createEditor(page, '', { buttons: [['bold', 'italic', 'underline', 'undo', 'redo', 'source']] });
+        const panel = page.locator('.editor-panel');
+        const toolbar = panel.getByRole('toolbar');
+        const group = toolbar.locator(':scope > .btn-group');
+
+        await panel.evaluate((node) => node.style.width = '160px');
+        await expect(group).toHaveCSS('flex-wrap', 'wrap');
+        expect(await toolbar.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        expect((await group.locator('button').last().boundingBox()).y)
+            .toBeGreaterThan((await group.locator('button').first().boundingBox()).y);
+
+        await panel.evaluate((node) => node.style.width = '640px');
+        await expect(group).toHaveCSS('flex-wrap', 'nowrap');
+    });
+
     test.describe('focus styling', () => {
         test('matches form-control focus styling across the panel and honors forced colors', async ({ page }) => {
             await createEditor(page);

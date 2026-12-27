@@ -7,6 +7,16 @@
   box-shadow: 0 0 0 var(--ui-editor-focus-width) rgb(from var(--ui-editor-focus-color) r g b / var(--ui-focus-ring-opacity));
 }
 
+.editor-panel > .card-header {
+  container: editor-toolbar / inline-size;
+}
+
+@container editor-toolbar (inline-size < 24rem) {
+  .btn-toolbar > .btn-group {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+  }
+}
 .editor-container,
 .editor-scroll,
 .editor-source,

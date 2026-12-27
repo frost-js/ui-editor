@@ -564,6 +564,8 @@ Frost UI follows the user's preferred color scheme by default. Set `data-ui-them
 
 Load Frost UI 4 CSS before the editor stylesheet. Editor uses its color, focus, reduced-motion, and forced-colors tokens. The focus ring surrounds the complete panel while an editing view or toolbar control has focus.
 
+When the panel header has less than 24rem of available width, buttons can wrap within a toolbar group. This also applies to editors inside narrow columns on wide screens.
+
 ```html
 <section data-ui-theme="dark" dir="rtl">
     <label for="rtl-document">Document</label>
