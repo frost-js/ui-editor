@@ -3341,7 +3341,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		*/
 		#refreshCursor() {
 			const baseNode = window.getSelection().anchorNode;
-			if (!_fr0st_query.default.hasDescendent(this.#editor, baseNode)) {
+			if (!_fr0st_query.default.hasDescendant(this.#editor, baseNode)) {
 				this.#removePopover();
 				return;
 			}

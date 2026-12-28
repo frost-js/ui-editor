@@ -3310,7 +3310,7 @@ var Editor = class extends BaseComponent {
 	*/
 	#refreshCursor() {
 		const baseNode = window.getSelection().anchorNode;
-		if (!$.hasDescendent(this.#editor, baseNode)) {
+		if (!$.hasDescendant(this.#editor, baseNode)) {
 			this.#removePopover();
 			return;
 		}

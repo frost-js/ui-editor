@@ -2655,7 +2655,7 @@ export default class Editor extends BaseComponent {
         const selection = window.getSelection();
         const baseNode = selection.anchorNode;
 
-        if (!$.hasDescendent(this.#editor, baseNode)) {
+        if (!$.hasDescendant(this.#editor, baseNode)) {
             this.#removePopover();
 
             return;
