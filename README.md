@@ -257,7 +257,7 @@ Data attributes configure options; they do not initialize Editor by themselves. 
 
 | Method | Returns | Description |
 | --- | --- | --- |
-| `Editor.getInstance(node)` | `Editor \| null` | Look up the current instance without creating one. |
+| `Editor.getInstance(node)` | `Editor \| null` | Look up the existing instance without creating one. |
 | `Editor.init(node, options?)` | `Editor` | Return the existing instance for an element or create one. |
 | `backColor(color)` | `void` | Set the selection background color. |
 | `bold()` | `void` | Toggle bold formatting. |
@@ -374,7 +374,7 @@ $('#document').editor('enable');
 $('#document').editor('dispose');
 ```
 
-Pass an options object to initialize every matched element, or pass a public method name followed by its arguments. The first component or method result is returned; the plugin is not chainable. String dispatch initializes an absent instance first, including when dispatching `dispose`.
+Pass options to initialize each matched element or a method name followed by its arguments. The call returns the first instance or method result and does not support chaining. Calling `dispose` skips elements without an instance. Other methods initialize missing instances automatically.
 
 ## Accessibility
 
@@ -563,7 +563,7 @@ The legacy `src/scss/vars.scss` package export resolves to `_vars.scss`.
 
 Frost UI follows the user's preferred color scheme by default. Set `data-ui-theme="light"` or `data-ui-theme="dark"` on the document or an ancestor to select a theme explicitly.
 
-Load Frost UI 4 CSS before the editor stylesheet. Editor uses its color, focus, reduced-motion, and forced-colors tokens. The focus ring surrounds the complete panel while an editing view or toolbar control has focus.
+Load Frost UI CSS before the editor stylesheet. Editor uses its color, focus, reduced-motion, and forced-colors tokens. The focus ring surrounds the complete panel while an editing view or toolbar control has focus.
 
 When the panel header has less than 24rem of available width, buttons can wrap within a toolbar group. This also applies to editors inside narrow columns on wide screens.
 
@@ -581,25 +581,9 @@ Normal document and ancestor direction is respected. A `dir` attribute on the te
 
 ## Development
 
-Install dependencies with `npm ci`, then install Playwright browsers with `npx playwright install --with-deps`.
+From a source checkout, run `npm ci` and `npm run build`, then open [the demo](./demo/index.html) in your browser. The demo loads its dependencies from jsDelivr.
 
-```bash
-npm test
-npm run lint
-npm run build
-```
-
-`npm run lint` checks JavaScript, SCSS and unused Sass variables. Run `npm run lint:sass:unused` for the unused variable check alone.
-
-`npm test` rebuilds the bundles, then runs the Playwright suite in Chromium, Firefox, and WebKit. `npm run test:browser` runs the suite against the existing bundles, so rebuild after changing source files.
-
-After building, `npm run test:coverage` runs Chromium tests and writes coverage reports to `coverage/`.
-
-The test server uses port `3010` by default. Set `PORT` to use a different port.
-
-`npm run test:headed` and `npm run test:ui` also use the existing bundles and open headed browsers or the Playwright UI.
-
-After building, open [`demo/index.html`](./demo/index.html) in your browser. The demo uses the local build and loads its dependencies from jsDelivr.
+See [Contributing](./CONTRIBUTING.md) for linting and test instructions.
 
 ## License
 
