@@ -257,6 +257,7 @@ Data attributes configure options; they do not initialize Editor by themselves. 
 
 | Method | Returns | Description |
 | --- | --- | --- |
+| `Editor.getInstance(node)` | `Editor \| null` | Look up the current instance without creating one. |
 | `Editor.init(node, options?)` | `Editor` | Return the existing instance for an element or create one. |
 | `backColor(color)` | `void` | Set the selection background color. |
 | `bold()` | `void` | Toggle bold formatting. |

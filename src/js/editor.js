@@ -458,7 +458,7 @@ export default class Editor extends BaseComponent {
         fullScreen: {
             action() {
                 if (this.#fullScreen) {
-                    Modal.init(this.#fullScreen).hide();
+                    Modal.getInstance(this.#fullScreen)?.hide();
 
                     return;
                 }
@@ -2888,7 +2888,7 @@ export default class Editor extends BaseComponent {
             this.#removePopover();
 
             for (const toggle of $.find('[data-ui-toggle="dropdown"]', this.#toolbar)) {
-                Dropdown.init(toggle).hide();
+                Dropdown.getInstance(toggle)?.hide();
             }
         }
     }
@@ -2955,7 +2955,7 @@ export default class Editor extends BaseComponent {
             return;
         }
 
-        $.getData(this.#modal, Modal.DATA_KEY)?.dispose();
+        Modal.getInstance(this.#modal)?.dispose();
         $.remove(this.#modal);
         this.#modal = null;
     }

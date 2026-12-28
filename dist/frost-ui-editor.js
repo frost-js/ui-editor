@@ -1784,7 +1784,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			},
 			fullScreen: { action() {
 				if (this.#fullScreen) {
-					_fr0st_ui.Modal.init(this.#fullScreen).hide();
+					_fr0st_ui.Modal.getInstance(this.#fullScreen)?.hide();
 					return;
 				}
 				this.#fullScreen = createModal(this.constructor.classes, this.constructor.lang, {
@@ -3499,7 +3499,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 			_fr0st_query.default[_fr0st_query.default.hasClass(this.node, "form-error") ? "addClass" : "removeClass"](this.#container, this.constructor.classes.formError);
 			if (disabled || readOnly) {
 				this.#removePopover();
-				for (const toggle of _fr0st_query.default.find("[data-ui-toggle=\"dropdown\"]", this.#toolbar)) _fr0st_ui.Dropdown.init(toggle).hide();
+				for (const toggle of _fr0st_query.default.find("[data-ui-toggle=\"dropdown\"]", this.#toolbar)) _fr0st_ui.Dropdown.getInstance(toggle)?.hide();
 			}
 		}
 		/**
@@ -3544,7 +3544,7 @@ _fr0st_query = __toESM(_fr0st_query, 1);
 		*/
 		#removeModal() {
 			if (!this.#modal) return;
-			_fr0st_query.default.getData(this.#modal, _fr0st_ui.Modal.DATA_KEY)?.dispose();
+			_fr0st_ui.Modal.getInstance(this.#modal)?.dispose();
 			_fr0st_query.default.remove(this.#modal);
 			this.#modal = null;
 		}
